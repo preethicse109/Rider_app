@@ -1,6 +1,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:rider_app/screens/login_screen.dart';
+import 'package:rider_app/screens/wallet_screen.dart';
+import 'package:rider_app/screens/privacy_policy_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -39,13 +41,17 @@ class ProfileScreen extends StatelessWidget {
             ]),
 
             _buildMenuSection("Payments", [
-              _profileItem(Icons.wallet_outlined, "Payment Methods", "Cards, UPI, Cash"),
+              _profileItem(Icons.wallet_outlined, "Payment Methods", "Cards, UPI, Cash", onTap: () {
+                Navigator.push(context, MaterialPageRoute(builder: (context) => const WalletScreen()));
+              }),
               _profileItem(Icons.card_giftcard_rounded, "Promos & Gift Cards", "4 active offers"),
             ]),
 
             _buildMenuSection("Support", [
               _profileItem(Icons.help_outline_rounded, "Help Center", "FAQs & live support"),
-              _profileItem(Icons.info_outline_rounded, "Legal", "Terms, Privacy, etc."),
+              _profileItem(Icons.info_outline_rounded, "Legal", "Terms, Privacy, etc.", onTap: () {
+                Navigator.push(context, MaterialPageRoute(builder: (context) => const PrivacyPolicyScreen()));
+              }),
             ]),
 
             // 4. Logout
@@ -89,12 +95,12 @@ class ProfileScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  "Preethi",
+                  "Rider",
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.black, letterSpacing: -0.5),
                 ),
                 SizedBox(height: 5),
                 Text(
-                  "+91 98765 43210",
+                  "Phone number",
                   style: TextStyle(fontSize: 14, color: Colors.grey, fontWeight: FontWeight.w500),
                 ),
                 SizedBox(height: 8),
@@ -178,7 +184,7 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _profileItem(IconData icon, String title, String sub) {
+  Widget _profileItem(IconData icon, String title, String sub, {VoidCallback? onTap}) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 25, vertical: 8),
       leading: Container(
@@ -189,7 +195,7 @@ class ProfileScreen extends StatelessWidget {
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
       subtitle: Text(sub, style: const TextStyle(color: Colors.grey, fontSize: 12)),
       trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Colors.grey),
-      onTap: () {},
+      onTap: onTap ?? () {},
     );
   }
 

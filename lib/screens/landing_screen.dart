@@ -1,9 +1,12 @@
 
 import 'package:flutter/material.dart';
 import 'package:rider_app/screens/home_screen.dart';
+import 'package:rider_app/screens/wallet_screen.dart';
+import 'package:rider_app/screens/safety_screen.dart';
 
 class LandingScreen extends StatelessWidget {
-  const LandingScreen({super.key});
+  final VoidCallback? onProfileTap;
+  const LandingScreen({super.key, this.onProfileTap});
 
   @override
   Widget build(BuildContext context) {
@@ -16,22 +19,25 @@ class LandingScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // 1. Professional Header
-              _buildHeader(),
+              _buildHeader(context),
 
               // 2. Main Search Hero
               _buildSearchHero(context),
 
               // 3. Service Quick Select
-              _buildServiceGrid(),
+              _buildServiceGrid(context),
 
               // 4. Promo Banner (Rich)
               _buildRichBanner(),
 
               // 5. Saved Places
-              _buildSavedPlaces(),
+              _buildSavedPlaces(context),
 
               // 6. Safety Info
-              _buildSafetyCard(),
+              GestureDetector(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const SafetyScreen())),
+                child: _buildSafetyCard(),
+              ),
 
               const SizedBox(height: 100), // Bottom nav padding
             ],
@@ -41,7 +47,7 @@ class LandingScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(25.0),
       child: Row(
@@ -51,71 +57,77 @@ class LandingScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                "Good Morning,",
+                "Welcome,",
                 style: TextStyle(fontSize: 14, color: Colors.grey, fontWeight: FontWeight.w500),
               ),
               const Text(
-                "Preethi",
+                "Rider",
                 style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Colors.black, letterSpacing: -0.5),
               ),
               const SizedBox(height: 12),
               // Glass-style Wallet
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(15),
-                  boxShadow: [
-                    BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10, offset: const Offset(0, 4)),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(color: Color(0xFFFFB300), shape: BoxShape.circle),
-                      child: const Icon(Icons.account_balance_wallet, size: 14, color: Colors.white),
-                    ),
-                    const SizedBox(width: 10),
-                    const Text(
-                      "₹1,250.00",
-                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Colors.black),
-                    ),
-                    const Icon(Icons.keyboard_arrow_right, size: 18, color: Colors.grey),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          Stack(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFFFB300).withOpacity(0.3), width: 2),
-                ),
-                child: const CircleAvatar(
-                  radius: 28,
-                  backgroundColor: Colors.white,
-                  child: Icon(Icons.person_outline, color: Color(0xFFFFB300), size: 30),
-                ),
-              ),
-              Positioned(
-                right: 2,
-                top: 2,
+              GestureDetector(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const WalletScreen())),
                 child: Container(
-                  height: 14,
-                  width: 14,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
-                    color: Colors.green,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(15),
+                    boxShadow: [
+                      BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10, offset: const Offset(0, 4)),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(color: Color(0xFFFFB300), shape: BoxShape.circle),
+                        child: const Icon(Icons.account_balance_wallet, size: 14, color: Colors.white),
+                      ),
+                      const SizedBox(width: 10),
+                      const Text(
+                        "₹1,250.00",
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Colors.black),
+                      ),
+                      const Icon(Icons.keyboard_arrow_right, size: 18, color: Colors.grey),
+                    ],
                   ),
                 ),
               ),
             ],
+          ),
+          GestureDetector(
+            onTap: onProfileTap,
+            child: Stack(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFFFFB300).withOpacity(0.3), width: 2),
+                  ),
+                  child: const CircleAvatar(
+                    radius: 28,
+                    backgroundColor: Colors.white,
+                    child: Icon(Icons.person_outline, color: Color(0xFFFFB300), size: 30),
+                  ),
+                ),
+                Positioned(
+                  right: 2,
+                  top: 2,
+                  child: Container(
+                    height: 14,
+                    width: 14,
+                    decoration: BoxDecoration(
+                      color: Colors.green,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -165,7 +177,7 @@ class LandingScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildServiceGrid() {
+  Widget _buildServiceGrid(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(25.0),
       child: Column(
@@ -176,10 +188,10 @@ class LandingScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _serviceItem(Icons.motorcycle_rounded, "Bike", const Color(0xFFE3F2FD), Colors.blue),
-              _serviceItem(Icons.electric_rickshaw_rounded, "Auto", const Color(0xFFE8F5E9), Colors.green),
-              _serviceItem(Icons.local_taxi_rounded, "Cab", const Color(0xFFFFF3E0), Colors.orange),
-              _serviceItem(Icons.delivery_dining_rounded, "Parcel", const Color(0xFFF3E5F5), Colors.purple),
+              _serviceItem(context, Icons.motorcycle_rounded, "Bike", const Color(0xFFE3F2FD), Colors.blue),
+              _serviceItem(context, Icons.electric_rickshaw_rounded, "Auto", const Color(0xFFE8F5E9), Colors.green),
+              _serviceItem(context, Icons.local_taxi_rounded, "Cab", const Color(0xFFFFF3E0), Colors.orange),
+              _serviceItem(context, Icons.delivery_dining_rounded, "Parcel", const Color(0xFFF3E5F5), Colors.purple),
             ],
           ),
         ],
@@ -187,24 +199,27 @@ class LandingScreen extends StatelessWidget {
     );
   }
 
-  Widget _serviceItem(IconData icon, String label, Color bg, Color iconColor) {
-    return Column(
-      children: [
-        Container(
-          height: 65,
-          width: 65,
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(color: iconColor.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, 4)),
-            ],
+  Widget _serviceItem(BuildContext context, IconData icon, String label, Color bg, Color iconColor) {
+    return GestureDetector(
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const HomeScreen())),
+      child: Column(
+        children: [
+          Container(
+            height: 65,
+            width: 65,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(color: iconColor.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, 4)),
+              ],
+            ),
+            child: Icon(icon, color: iconColor, size: 30),
           ),
-          child: Icon(icon, color: iconColor, size: 30),
-        ),
-        const SizedBox(height: 10),
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.black87)),
-      ],
+          const SizedBox(height: 10),
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.black87)),
+        ],
+      ),
     );
   }
 
@@ -265,21 +280,21 @@ class LandingScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildSavedPlaces() {
+  Widget _buildSavedPlaces(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(25.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text("Saved Places", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          const Text("Recent Places", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           const SizedBox(height: 15),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _savedChip(Icons.home_rounded, "Home", "123 Street, NY"),
-                _savedChip(Icons.work_rounded, "Office", "Main Plaza, DC"),
-                _savedChip(Icons.add_rounded, "Add New", ""),
+                _savedChip(context, Icons.home_rounded, "Home", "123 Street, NY"),
+                _savedChip(context, Icons.work_rounded, "Office", "Main Plaza, DC"),
+                _savedChip(context, Icons.history_rounded, "Airport", "Bengaluru Int'l Airport"),
               ],
             ),
           ),
@@ -288,27 +303,30 @@ class LandingScreen extends StatelessWidget {
     );
   }
 
-  Widget _savedChip(IconData icon, String title, String sub) {
-    return Container(
-      margin: const EdgeInsets.only(right: 15),
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.black.withOpacity(0.02)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: const Color(0xFFFFB300), size: 24),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-              if (sub.isNotEmpty) Text(sub, style: const TextStyle(color: Colors.grey, fontSize: 11)),
-            ],
-          ),
-        ],
+  Widget _savedChip(BuildContext context, IconData icon, String title, String sub) {
+    return GestureDetector(
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const HomeScreen())),
+      child: Container(
+        margin: const EdgeInsets.only(right: 15),
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.black.withOpacity(0.02)),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: const Color(0xFFFFB300), size: 24),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                if (sub.isNotEmpty) Text(sub, style: const TextStyle(color: Colors.grey, fontSize: 11)),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

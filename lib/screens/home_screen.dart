@@ -1,4 +1,5 @@
-
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:rider_app/models/ride_option.dart';
 import 'package:rider_app/widgets/location_input.dart';
@@ -19,18 +20,17 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   final MapController _mapController = MapController();
   List<Marker> _markers = [];
   int _riderCount = 0;
-  final LatLng _center = const LatLng(12.9716, 77.5946); // Bangalore
+  LatLng _center = const LatLng(12.9716, 77.5946); // Default: Bangalore
   bool _isLocationEntered = false;
+  bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
-    // Initial simulated riders
-    _generateRandomRiders();
   }
 
-  void _generateRandomRiders() {
+  void _generateRandomRiders(LatLng center) {
     final random = Random();
     List<Marker> newMarkers = [];
     
@@ -38,8 +38,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     int count = 5 + random.nextInt(6);
     
     for (int i = 0; i < count; i++) {
-      double lat = _center.latitude + (random.nextDouble() - 0.5) * 0.02;
-      double lng = _center.longitude + (random.nextDouble() - 0.5) * 0.02;
+      double lat = center.latitude + (random.nextDouble() - 0.5) * 0.02;
+      double lng = center.longitude + (random.nextDouble() - 0.5) * 0.02;
       
       newMarkers.add(
         Marker(
@@ -57,24 +57,57 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     });
   }
 
-  void _searchRiders(String query) {
+  Future<void> _searchRiders(String query) async {
      if (query.isEmpty) return;
-     
+
      setState(() {
-       _isLocationEntered = true; 
+       _isLoading = true;
      });
 
-     // Simulate searching for riders based on query
-     ScaffoldMessenger.of(context).showSnackBar(
-       SnackBar(content: Text("Searching for riders near $query..."))
-     );
-     // Simulate network delay
-     Future.delayed(const Duration(seconds: 1), () {
-       _generateRandomRiders();
+     try {
+       // Geocoding using Nominatim (OpenStreetMap)
+       final url = Uri.parse('https://nominatim.openstreetmap.org/search?q=$query&format=json&limit=1');
+       final response = await http.get(url, headers: {'User-Agent': 'rider_app_technical_demo'});
+
+       if (response.statusCode == 200) {
+         final List data = json.decode(response.body);
+         
+         if (data.isNotEmpty) {
+           final double lat = double.parse(data[0]['lat']);
+           final double lon = double.parse(data[0]['lon']);
+           final newCenter = LatLng(lat, lon);
+
+           if (_isLocationEntered) {
+              _mapController.move(newCenter, 14.0);
+           }
+
+           setState(() {
+             _center = newCenter;
+             _isLocationEntered = true;
+           });
+
+           _generateRandomRiders(newCenter);
+           
+           ScaffoldMessenger.of(context).showSnackBar(
+             SnackBar(content: Text("Found $_riderCount riders near $query!"))
+           );
+         } else {
+             ScaffoldMessenger.of(context).showSnackBar(
+               const SnackBar(content: Text("Location not found. Please try again."))
+             );
+         }
+       } else {
+          throw Exception("Failed to load location");
+       }
+     } catch (e) {
        ScaffoldMessenger.of(context).showSnackBar(
-         SnackBar(content: Text("Found $_riderCount riders nearby!"))
+         SnackBar(content: Text("Error: ${e.toString()}"))
        );
-     });
+     } finally {
+       setState(() {
+         _isLoading = false;
+       });
+     }
   }
 
   @override
@@ -91,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         children: [
           // 1. Map Layer (Conditional)
           if (_isLocationEntered)
-            FlutterMap(
+             FlutterMap(
               mapController: _mapController,
               options: MapOptions(
                 initialCenter: _center,
@@ -108,9 +141,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           else
             // Clean Initial Entry
             Container(color: Colors.white),
+
+          // Loading Indicator
+          if (_isLoading)
+            const Center(
+              child: CircularProgressIndicator(color: Colors.amber),
+            ),
           
           // Rider Count Overlay (Conditional)
-          if (_isLocationEntered && _riderCount > 0)
+          if (_isLocationEntered && !_isLoading && _riderCount > 0)
             Positioned(
               top: 350, 
               left: 20, 
@@ -175,7 +214,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   ),
                   
                   // Custom Tab Bar (Only show when map is visible)
-                  if (_isLocationEntered)
+                  if (_isLocationEntered && !_isLoading)
                     TabBar(
                       controller: _tabController,
                       labelColor: Colors.black,
@@ -195,7 +234,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           ),
 
           // 3. Initial Entry Help (Conditional)
-          if (!_isLocationEntered)
+          if (!_isLocationEntered && !_isLoading)
             Positioned(
               top: 320,
               left: 30,
@@ -213,7 +252,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ),
 
           // 4. Bottom Sheet for Ride Options (Conditional)
-          if (_isLocationEntered)
+          if (_isLocationEntered && !_isLoading)
             DraggableScrollableSheet(
               initialChildSize: 0.3,
               minChildSize: 0.2,
@@ -344,3 +383,4 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 }
+

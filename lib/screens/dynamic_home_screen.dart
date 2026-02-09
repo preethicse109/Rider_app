@@ -14,8 +14,8 @@ class DynamicHomeScreen extends StatefulWidget {
 class _DynamicHomeScreenState extends State<DynamicHomeScreen> {
   int _selectedIndex = 0;
 
-  final List<Widget> _pages = [
-    const LandingScreen(),
+  List<Widget> get _pages => [
+    LandingScreen(onProfileTap: () => _onItemTapped(2)),
     const ActivityScreen(),
     const ProfileScreen(),
   ];
