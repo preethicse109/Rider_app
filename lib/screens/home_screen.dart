@@ -47,9 +47,22 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ),
           ),
 
-          // 2. Top Floating Card (From/To & Tabs)
+          // Back Button
           Positioned(
             top: 50,
+            left: 16,
+            child: CircleAvatar(
+              backgroundColor: Colors.white,
+              child: IconButton(
+                icon: const Icon(Icons.arrow_back, color: Colors.black),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ),
+          ),
+
+          // 2. Top Floating Card (From/To & Tabs)
+          Positioned(
+            top: 110,
             left: 16,
             right: 16,
             child: Card(

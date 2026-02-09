@@ -28,7 +28,7 @@ class RegisterScreen extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             const Text(
-              'Join the Rapido Clone community',
+              'Join the Rider Clone community',
               style: TextStyle(
                 fontSize: 16,
                 color: Colors.grey,

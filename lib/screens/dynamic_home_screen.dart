@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
-import 'package:rider_app/screens/home_screen.dart';
+import 'package:rider_app/screens/landing_screen.dart';
+import 'package:rider_app/screens/activity_screen.dart';
 import 'package:rider_app/screens/profile_screen.dart';
 
 class DynamicHomeScreen extends StatefulWidget {
@@ -14,7 +15,8 @@ class _DynamicHomeScreenState extends State<DynamicHomeScreen> {
   int _selectedIndex = 0;
 
   final List<Widget> _pages = [
-    const HomeScreen(),
+    const LandingScreen(),
+    const ActivityScreen(),
     const ProfileScreen(),
   ];
 
@@ -29,14 +31,19 @@ class _DynamicHomeScreenState extends State<DynamicHomeScreen> {
     return Scaffold(
       body: _pages[_selectedIndex],
       bottomNavigationBar: BottomNavigationBar(
+        type: BottomNavigationBarType.fixed, // Added for more than 3 items stability
         items: const <BottomNavigationBarItem>[
           BottomNavigationBarItem(
-            icon: Icon(Icons.directions_bike),
-            label: 'Ride',
+            icon: Icon(Icons.home_filled),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.receipt_long),
+            label: 'Activity',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.person),
-            label: 'Profile',
+            label: 'Account',
           ),
         ],
         currentIndex: _selectedIndex,

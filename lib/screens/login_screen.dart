@@ -20,7 +20,7 @@ class LoginScreen extends StatelessWidget {
               // Logo or App Name
               Center(
                 child: Text(
-                  'Rapido Clone',
+                  'Rider_App',
                   style: TextStyle(
                     fontSize: 32,
                     fontWeight: FontWeight.bold,
