@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:rider_app/screens/login_screen.dart';
 import 'package:rider_app/screens/wallet_screen.dart';
 import 'package:rider_app/screens/privacy_policy_screen.dart';
+import 'package:rider_app/screens/terms_conditions_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -49,8 +50,11 @@ class ProfileScreen extends StatelessWidget {
 
             _buildMenuSection("Support", [
               _profileItem(Icons.help_outline_rounded, "Help Center", "FAQs & live support"),
-              _profileItem(Icons.info_outline_rounded, "Legal", "Terms, Privacy, etc.", onTap: () {
+              _profileItem(Icons.privacy_tip_outlined, "Privacy Policy", "How we handle your data", onTap: () {
                 Navigator.push(context, MaterialPageRoute(builder: (context) => const PrivacyPolicyScreen()));
+              }),
+              _profileItem(Icons.description_outlined, "Terms & Conditions", "Usage and legal terms", onTap: () {
+                Navigator.push(context, MaterialPageRoute(builder: (context) => const TermsConditionsScreen()));
               }),
             ]),
 
