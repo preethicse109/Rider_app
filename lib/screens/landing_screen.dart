@@ -8,319 +8,32 @@ class LandingScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[50],
+      backgroundColor: const Color(0xFFF8F9FA),
       body: SafeArea(
         child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header 
-              Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          "Good Morning,",
-                          style: TextStyle(fontSize: 16, color: Colors.grey),
-                        ),
-                        const Text(
-                          "Preethi",
-                          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 10),
-                        // Wallet Balance Widget
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.amber[100],
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(Icons.account_balance_wallet, size: 16, color: Colors.amber),
-                              SizedBox(width: 8),
-                              Text(
-                                "₹1,250.00",
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                              ),
-                              Icon(Icons.chevron_right, size: 16, color: Colors.amber),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    Stack(
-                      children: [
-                        Container(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.amber, width: 2),
-                          ),
-                          child: const CircleAvatar(
-                            radius: 25,
-                            backgroundColor: Colors.white,
-                            child: Icon(Icons.person, color: Colors.amber, size: 30),
-                          ),
-                        ),
-                        // Online indicator
-                        Positioned(
-                          right: 0,
-                          top: 0,
-                          child: Container(
-                            height: 15,
-                            width: 15,
-                            decoration: BoxDecoration(
-                              color: Colors.green,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              // 1. Professional Header
+              _buildHeader(),
 
-              // Banner
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 20),
-                padding: const EdgeInsets.all(20),
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Colors.amber[400]!, Colors.orange[400]!],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(25),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.amber.withOpacity(0.3),
-                      blurRadius: 15,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            "Grab your first\nride at ₹0!",
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                              height: 1.2,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          ElevatedButton(
-                            onPressed: () {},
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: Colors.orange[400],
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            child: const Text("Book Now"),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.stars_rounded, color: Colors.white, size: 80),
-                  ],
-                ),
-              ),
+              // 2. Main Search Hero
+              _buildSearchHero(context),
 
-              const SizedBox(height: 25),
+              // 3. Service Quick Select
+              _buildServiceGrid(),
 
-              // Search Bar & Saved Places
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Column(
-                  children: [
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (context) => const HomeScreen()),
-                        );
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.05),
-                              blurRadius: 20,
-                              offset: const Offset(0, 10),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.search, color: Colors.amber, size: 28),
-                            const SizedBox(width: 15),
-                            const Text(
-                              "Where are you going?",
-                              style: TextStyle(
-                                fontSize: 18,
-                                color: Colors.black54,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const Spacer(),
-                            Container(
-                              height: 30,
-                              width: 1,
-                              color: Colors.grey[200],
-                            ),
-                            const SizedBox(width: 15),
-                            const Row(
-                              children: [
-                                Icon(Icons.access_time_filled, size: 18, color: Colors.grey),
-                                SizedBox(width: 5),
-                                Text("Now", style: TextStyle(fontWeight: FontWeight.bold)),
-                                Icon(Icons.keyboard_arrow_down, size: 18),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    // Quick Saved Places
-                    Row(
-                      children: [
-                        _savedPlaceItem(Icons.home, "Home"),
-                        const SizedBox(width: 10),
-                        _savedPlaceItem(Icons.work, "Work"),
-                        const SizedBox(width: 10),
-                        _savedPlaceItem(Icons.stars, "Saved"),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              // 4. Promo Banner (Rich)
+              _buildRichBanner(),
 
-              const SizedBox(height: 30),
+              // 5. Saved Places
+              _buildSavedPlaces(),
 
-              // Services
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 20),
-                child: Text(
-                  "Services",
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                ),
-              ),
-              const SizedBox(height: 15),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _serviceCard(Icons.motorcycle, "Bike", Colors.blue[50]!, Colors.blue),
-                  _serviceCard(Icons.electric_rickshaw, "Auto", Colors.green[50]!, Colors.green),
-                  _serviceCard(Icons.local_taxi, "Cab", Colors.orange[50]!, Colors.orange),
-                  _serviceCard(Icons.delivery_dining, "Parcel", Colors.purple[50]!, Colors.purple),
-                ],
-              ),
+              // 6. Safety Info
+              _buildSafetyCard(),
 
-              const SizedBox(height: 30),
-
-              // Offers Section
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 20),
-                child: Text(
-                  "Exclusive Offers",
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                ),
-              ),
-              const SizedBox(height: 15),
-              SizedBox(
-                height: 150,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  children: [
-                    _offerAdCard(
-                      "50% OFF", 
-                      "On your next 3 bike rides", 
-                      "Use Code: RIDE50", 
-                      Colors.blue[900]!,
-                      Icons.percent,
-                    ),
-                    _offerAdCard(
-                      "FREE RIDE", 
-                      "Refer a friend and get a ride", 
-                      "Refer Now", 
-                      Colors.purple[900]!,
-                      Icons.card_giftcard,
-                    ),
-                    _offerAdCard(
-                      "CASHBACK", 
-                      "Up to ₹100 on Auto rides", 
-                      "T&C Apply", 
-                      Colors.teal[900]!,
-                      Icons.account_balance_wallet,
-                    ),
-                  ],
-                ),
-              ),
-              
-              const SizedBox(height: 30),
-
-              // Safety Section
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 20),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.red[50],
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.red[100]!),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: const BoxDecoration(
-                        color: Colors.red,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.security, color: Colors.white, size: 20),
-                    ),
-                    const SizedBox(width: 15),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            "Safety Center",
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.red),
-                          ),
-                          Text(
-                            "Get help and share your ride status",
-                            style: TextStyle(fontSize: 12, color: Colors.redAccent),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.red),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 30),
+              const SizedBox(height: 100), // Bottom nav padding
             ],
           ),
         ),
@@ -328,106 +41,305 @@ class LandingScreen extends StatelessWidget {
     );
   }
 
-  Widget _savedPlaceItem(IconData icon, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.grey[200]!),
-      ),
+  Widget _buildHeader() {
+    return Padding(
+      padding: const EdgeInsets.all(25.0),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Icon(icon, size: 18, color: Colors.blueGrey),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "Good Morning,",
+                style: TextStyle(fontSize: 14, color: Colors.grey, fontWeight: FontWeight.w500),
+              ),
+              const Text(
+                "Preethi",
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Colors.black, letterSpacing: -0.5),
+              ),
+              const SizedBox(height: 12),
+              // Glass-style Wallet
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(15),
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10, offset: const Offset(0, 4)),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(color: Color(0xFFFFB300), shape: BoxShape.circle),
+                      child: const Icon(Icons.account_balance_wallet, size: 14, color: Colors.white),
+                    ),
+                    const SizedBox(width: 10),
+                    const Text(
+                      "₹1,250.00",
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Colors.black),
+                    ),
+                    const Icon(Icons.keyboard_arrow_right, size: 18, color: Colors.grey),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Stack(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFFFFB300).withOpacity(0.3), width: 2),
+                ),
+                child: const CircleAvatar(
+                  radius: 28,
+                  backgroundColor: Colors.white,
+                  child: Icon(Icons.person_outline, color: Color(0xFFFFB300), size: 30),
+                ),
+              ),
+              Positioned(
+                right: 2,
+                top: 2,
+                child: Container(
+                  height: 14,
+                  width: 14,
+                  decoration: BoxDecoration(
+                    color: Colors.green,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _serviceCard(IconData icon, String label, Color bgColor, Color iconColor) {
+  Widget _buildSearchHero(BuildContext context) {
+    return GestureDetector(
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const HomeScreen())),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 25),
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(25),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 30, offset: const Offset(0, 15)),
+          ],
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.search_rounded, color: Color(0xFFFFB300), size: 30),
+            const SizedBox(width: 15),
+            const Text(
+              "Where to?",
+              style: TextStyle(fontSize: 18, color: Colors.black54, fontWeight: FontWeight.w600),
+            ),
+            const Spacer(),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8F9FA),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.access_time_filled, size: 16, color: Colors.grey),
+                  SizedBox(width: 5),
+                  Text("Now", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  Icon(Icons.keyboard_arrow_down, size: 16, color: Colors.grey),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildServiceGrid() {
+    return Container(
+      padding: const EdgeInsets.all(25.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text("Services", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 20),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _serviceItem(Icons.motorcycle_rounded, "Bike", const Color(0xFFE3F2FD), Colors.blue),
+              _serviceItem(Icons.electric_rickshaw_rounded, "Auto", const Color(0xFFE8F5E9), Colors.green),
+              _serviceItem(Icons.local_taxi_rounded, "Cab", const Color(0xFFFFF3E0), Colors.orange),
+              _serviceItem(Icons.delivery_dining_rounded, "Parcel", const Color(0xFFF3E5F5), Colors.purple),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _serviceItem(IconData icon, String label, Color bg, Color iconColor) {
     return Column(
       children: [
         Container(
-          height: 70,
-          width: 70,
+          height: 65,
+          width: 65,
           decoration: BoxDecoration(
-            color: bgColor,
+            color: bg,
             borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(color: iconColor.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, 4)),
+            ],
           ),
-          child: Icon(icon, color: iconColor, size: 35),
+          child: Icon(icon, color: iconColor, size: 30),
         ),
-        const SizedBox(height: 8),
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 10),
+        Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.black87)),
       ],
     );
   }
 
-  Widget _offerAdCard(String title, String subtitle, String action, Color color, IconData icon) {
+  Widget _buildRichBanner() {
     return Container(
-      width: 280,
-      margin: const EdgeInsets.symmetric(horizontal: 8),
-      padding: const EdgeInsets.all(20),
+      margin: const EdgeInsets.symmetric(horizontal: 25, vertical: 10),
+      height: 160,
+      width: double.infinity,
       decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(25),
+        borderRadius: BorderRadius.circular(30),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF212529), Color(0xFF495057)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
         boxShadow: [
-          BoxShadow(
-            color: color.withOpacity(0.3),
-            blurRadius: 10,
-            offset: const Offset(0, 5),
-          ),
+          BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 15, offset: const Offset(0, 8)),
         ],
       ),
       child: Stack(
         children: [
           Positioned(
-            right: -10,
-            bottom: -10,
-            child: Icon(icon, color: Colors.white.withOpacity(0.1), size: 100),
+            right: -20,
+            bottom: -20,
+            child: Icon(Icons.stars_rounded, size: 150, color: Colors.white.withOpacity(0.05)),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
+          Padding(
+            padding: const EdgeInsets.all(25.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text(
+                  "Get 50% Cashback",
+                  style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
                 ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  color: Colors.white.withOpacity(0.8),
-                  fontSize: 14,
+                const Text(
+                  "On your first 5 bike rides",
+                  style: TextStyle(color: Colors.white70, fontSize: 14),
                 ),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  action,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
+                const SizedBox(height: 15),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFB300),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Text(
+                    "Claim Now",
+                    style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
                   ),
                 ),
-              ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSavedPlaces() {
+    return Padding(
+      padding: const EdgeInsets.all(25.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text("Saved Places", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 15),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _savedChip(Icons.home_rounded, "Home", "123 Street, NY"),
+                _savedChip(Icons.work_rounded, "Office", "Main Plaza, DC"),
+                _savedChip(Icons.add_rounded, "Add New", ""),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _savedChip(IconData icon, String title, String sub) {
+    return Container(
+      margin: const EdgeInsets.only(right: 15),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.black.withOpacity(0.02)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: const Color(0xFFFFB300), size: 24),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+              if (sub.isNotEmpty) Text(sub, style: const TextStyle(color: Colors.grey, fontSize: 11)),
             ],
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSafetyCard() {
+    return Container(
+      margin: const EdgeInsets.all(25),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFEBEE),
+        borderRadius: BorderRadius.circular(25),
+        border: Border.all(color: Colors.red.withOpacity(0.1)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
+            child: const Icon(Icons.security_rounded, color: Colors.white, size: 20),
+          ),
+          const SizedBox(width: 15),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("Safety Center", style: TextStyle(fontWeight: FontWeight.w900, color: Colors.red)),
+                Text("Share trip status with loved ones", style: TextStyle(fontSize: 12, color: Colors.redAccent)),
+              ],
+            ),
+          ),
+          const Icon(Icons.arrow_forward_ios, size: 14, color: Colors.red),
         ],
       ),
     );

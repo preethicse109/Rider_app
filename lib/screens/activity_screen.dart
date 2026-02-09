@@ -7,107 +7,113 @@ class ActivityScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[50],
+      backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-        title: const Text("Activity", style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text("Your Activity"),
         backgroundColor: Colors.white,
-        elevation: 0,
-        centerTitle: false,
+        surfaceTintColor: Colors.white,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(color: Colors.black.withOpacity(0.05), height: 1),
+        ),
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      body: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 25),
+        physics: const BouncingScrollPhysics(),
         children: [
-          const Padding(
-            padding: EdgeInsets.all(20.0),
-            child: Text(
-              "Past",
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          _buildActivityGroup("Today", [
+            _activityTile(
+              "Express Bike Ride",
+              "Completed • 10:30 AM",
+              "₹45.00",
+              Icons.motorcycle_rounded,
+              Colors.blue,
             ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              children: [
-                _activityItem(
-                  "Bike Ride",
-                  "Oct 24, 10:30 AM",
-                  "₹45.00",
-                  Icons.motorcycle,
-                  "123 Main St to 456 Park Ave",
-                ),
-                _activityItem(
-                  "Auto Ride",
-                  "Oct 22, 06:15 PM",
-                  "₹85.00",
-                  Icons.electric_rickshaw,
-                  "Metro Station to Home",
-                ),
-                _activityItem(
-                  "Cab Ride",
-                  "Oct 20, 08:00 AM",
-                  "₹250.00",
-                  Icons.local_taxi,
-                  "Airport to Hotel Blue",
-                ),
-                _activityItem(
-                  "Bike Ride",
-                  "Oct 18, 11:45 AM",
-                  "₹55.00",
-                  Icons.motorcycle,
-                  "Shopping Mall to Office",
-                ),
-              ],
+          ]),
+          const SizedBox(height: 30),
+          _buildActivityGroup("Yesterday", [
+            _activityTile(
+              "Evening Auto Ride",
+              "Completed • 06:15 PM",
+              "₹85.00",
+              Icons.electric_rickshaw_rounded,
+              Colors.green,
             ),
-          ),
+            _activityTile(
+              "Parcel Delivery",
+              "Delivered • 02:45 PM",
+              "₹120.00",
+              Icons.delivery_dining_rounded,
+              Colors.purple,
+            ),
+          ]),
+          const SizedBox(height: 30),
+          _buildActivityGroup("Oct 20", [
+            _activityTile(
+              "Luxury Cab Ride",
+              "Completed • 08:00 AM",
+              "₹250.00",
+              Icons.local_taxi_rounded,
+              Colors.orange,
+            ),
+          ]),
         ],
       ),
     );
   }
 
-  Widget _activityItem(String type, String date, String price, IconData icon, String route) {
+  Widget _buildActivityGroup(String title, List<Widget> items) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 5, bottom: 15),
+          child: Text(
+            title,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.black54),
+          ),
+        ),
+        ...items,
+      ],
+    );
+  }
+
+  Widget _activityTile(String title, String state, String price, IconData icon, Color accent) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 15),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
+          BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10, offset: const Offset(0, 4)),
         ],
+        border: Border.all(color: Colors.black.withOpacity(0.01)),
       ),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(12),
+            height: 50,
+            width: 50,
             decoration: BoxDecoration(
-              color: Colors.grey[100],
+              color: accent.withOpacity(0.1), // Fixed opacity color
               borderRadius: BorderRadius.circular(15),
             ),
-            child: Icon(icon, color: Colors.black87),
+            child: Icon(icon, color: accent, size: 26),
           ),
-          const SizedBox(width: 15),
+          const SizedBox(width: 18),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  type,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-                Text(
-                  date,
-                  style: TextStyle(color: Colors.grey[600], fontSize: 13),
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Colors.black),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  route,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                  state,
+                  style: const TextStyle(color: Colors.grey, fontSize: 13, fontWeight: FontWeight.w500),
                 ),
               ],
             ),
@@ -117,9 +123,10 @@ class ActivityScreen extends StatelessWidget {
             children: [
               Text(
                 price,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Colors.black),
               ),
-              const Icon(Icons.chevron_right, color: Colors.grey, size: 20),
+              const SizedBox(height: 4),
+              const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: Colors.grey),
             ],
           ),
         ],

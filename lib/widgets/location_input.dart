@@ -1,16 +1,17 @@
-
 import 'package:flutter/material.dart';
 
 class LocationInput extends StatelessWidget {
   final IconData icon;
   final String hint;
   final bool isFrom;
+  final ValueChanged<String>? onSubmitted;
 
   const LocationInput({
     super.key,
     required this.icon,
     required this.hint,
     required this.isFrom,
+    this.onSubmitted,
   });
 
   @override
@@ -26,6 +27,7 @@ class LocationInput extends StatelessWidget {
               border: InputBorder.none,
               contentPadding: const EdgeInsets.symmetric(vertical: 12),
             ),
+            onSubmitted: onSubmitted,
           ),
         ),
       ],
