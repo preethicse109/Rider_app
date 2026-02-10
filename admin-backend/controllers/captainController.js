@@ -21,7 +21,7 @@ exports.createCaptain = async (req, res) => {
 
 exports.updateCaptain = async (req, res) => {
     try {
-        const updatedCaptain = await Captain.findByIdAndUpdate(req.params.id, req.body, { new: true });
+        const updatedCaptain = await Captain.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
         res.json(updatedCaptain);
     } catch (err) {
         res.status(400).json({ message: err.message });

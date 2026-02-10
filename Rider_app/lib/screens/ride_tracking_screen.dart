@@ -1,22 +1,111 @@
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import '../services/api_service.dart';
 
-class RideTrackingScreen extends StatelessWidget {
-  const RideTrackingScreen({super.key});
+class RideTrackingScreen extends StatefulWidget {
+  final String rideId;
+  final Map<String, dynamic>? initialRideData;
+
+  const RideTrackingScreen({super.key, required this.rideId, this.initialRideData});
+
+  @override
+  State<RideTrackingScreen> createState() => _RideTrackingScreenState();
+}
+
+class _RideTrackingScreenState extends State<RideTrackingScreen> {
+  Map<String, dynamic>? _rideData;
+  Timer? _pollTimer;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _rideData = widget.initialRideData;
+    _startPolling();
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  void _startPolling() {
+    _fetchRideStatus(); // Initial fetch
+    _pollTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
+      _fetchRideStatus();
+    });
+  }
+
+  Future<void> _fetchRideStatus() async {
+    try {
+      final ride = await ApiService.getRide(widget.rideId);
+      if (mounted) {
+        final oldStatus = _rideData?['status'];
+        setState(() {
+          _rideData = ride;
+          _isLoading = false;
+        });
+
+        if (ride['status'] == 'completed' && oldStatus != 'completed') {
+          _showReviewDialog();
+        }
+      }
+    } catch (e) {
+      debugPrint("Error fetching ride status: $e");
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    const driverLoc = LatLng(12.9750, 77.5940);
-    const destinationLoc = LatLng(12.9716, 77.5946);
+    if (_isLoading && _rideData == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    final status = _rideData?['status'] ?? 'requested';
+    final captain = _rideData?['captain'];
+    final vehicle = captain?['vehicleInfo'];
+    
+    // Extract locations
+    // Parse GeoJSON or old format
+    final pickup = _getLatLng(_rideData?['pickupLocation']);
+    final dest = _getLatLng(_rideData?['destinationLocation']);
+    final captainLoc = _getLatLng(captain?['location']); // Assuming captain has location
+
+    // Use captain location if available, else pickup
+    final driverLoc = captainLoc ?? pickup; 
+
+    String statusText = "Looking for nearby captains...";
+    String statusSubtext = "Please wait";
+    Color statusColor = Colors.orange;
+
+    if (status == 'accepted') {
+      statusText = "Captain is on the way";
+      statusSubtext = "Arriving soon";
+      statusColor = Colors.blue;
+    } else if (status == 'arrived') {
+      statusText = "Captain has arrived";
+      statusSubtext = "Meet at pickup point";
+      statusColor = Colors.green;
+    } else if (status == 'on_trip') {
+      statusText = "Ride in Progress";
+      statusSubtext = "Heading to destination";
+      statusColor = Colors.blueAccent;
+    } else if (status == 'completed') {
+      statusText = "Ride Completed";
+      statusSubtext = "Thank you for riding!";
+      statusColor = Colors.green;
+    }
 
     return Scaffold(
       body: Stack(
         children: [
           // 1. Live Map
           FlutterMap(
-            options: const MapOptions(
+            options: MapOptions(
               initialCenter: driverLoc,
               initialZoom: 15.0,
             ),
@@ -27,17 +116,24 @@ class RideTrackingScreen extends StatelessWidget {
               ),
               MarkerLayer(
                 markers: [
-                  const Marker(
-                    point: driverLoc,
+                  if (captain != null && captainLoc != null)
+                    Marker(
+                      point: captainLoc,
+                      width: 50,
+                      height: 50,
+                      child: const Icon(Icons.directions_car, color: Colors.blue, size: 40),
+                    ),
+                  Marker(
+                    point: pickup,
                     width: 50,
                     height: 50,
-                    child: Icon(Icons.directions_car, color: Colors.blue, size: 40),
+                    child: const Icon(Icons.location_on, color: Colors.green, size: 40),
                   ),
-                  const Marker(
-                    point: destinationLoc,
+                  Marker(
+                    point: dest,
                     width: 50,
                     height: 50,
-                    child: Icon(Icons.location_on, color: Colors.red, size: 40),
+                    child: const Icon(Icons.flag, color: Colors.red, size: 40),
                   ),
                 ],
               ),
@@ -51,110 +147,124 @@ class RideTrackingScreen extends StatelessWidget {
             child: CircleAvatar(
               backgroundColor: Colors.white,
               child: IconButton(
-                icon: const Icon(Icons.close, color: Colors.black),
+                icon: const Icon(Icons.arrow_back, color: Colors.black),
                 onPressed: () => Navigator.pop(context),
               ),
             ),
           ),
 
           // 3. Driver Info Bottom Sheet
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: Container(
-              padding: const EdgeInsets.all(25),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(35)),
-                boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 20)],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Status Header
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text("Driver is arriving", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.blue)),
-                          Text("Arriving in 3 mins", style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(color: Colors.grey[100], borderRadius: BorderRadius.circular(10)),
-                        child: const Row(
-                          children: [
-                            Icon(Icons.shield_rounded, color: Colors.green, size: 16),
-                            SizedBox(width: 5),
-                            Text("Safe Ride", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 40, thickness: 1),
-
-                  // Driver details
-                  Row(
-                    children: [
-                      const CircleAvatar(
-                        radius: 30,
-                        backgroundColor: Color(0xFFF8F9FA),
-                        child: Icon(Icons.person, size: 35, color: Colors.grey),
-                      ),
-                      const SizedBox(width: 15),
-                      const Expanded(
-                        child: Column(
+          if (status != 'requested' && captain != null)
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: Container(
+                padding: const EdgeInsets.all(25),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(35)),
+                  boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 20)],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Status Header
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text("Rajesh Kumar", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-                            Row(
-                              children: [
-                                Icon(Icons.star_rounded, color: Colors.amber, size: 16),
-                                Text(" 4.9 • KA 01 MJ 1234", style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
-                              ],
-                            ),
+                            Text(statusText, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: statusColor)),
+                            Text(statusSubtext, style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                          ],
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(color: Colors.grey[100], borderRadius: BorderRadius.circular(10)),
+                          child: const Row(
+                            children: [
+                              Icon(Icons.shield_rounded, color: Colors.green, size: 16),
+                              SizedBox(width: 5),
+                              Text("Safe Ride", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (status == 'accepted' || status == 'arrived')
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+                        decoration: BoxDecoration(color: Colors.blue[50], borderRadius: BorderRadius.circular(10)),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text("OTP: ", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
+                            Text(_rideData?['otp'] ?? '----', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.blue, letterSpacing: 2)),
                           ],
                         ),
                       ),
-                      _callButton(Icons.message_rounded, Colors.blue),
-                      const SizedBox(width: 10),
-                      _callButton(Icons.call_rounded, Colors.green),
-                    ],
-                  ),
-                  
-                  const SizedBox(height: 30),
-                  
-                  // Action Buttons
-                  Row(
-                    children: [
-                       Expanded(
-                        child: ElevatedButton(
-                          onPressed: () {},
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.black,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 18),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                          ),
-                          child: const Text("SHARE STATUS", style: TextStyle(fontWeight: FontWeight.w900)),
+                    const Divider(height: 40, thickness: 1),
+
+                    // Driver details
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 30,
+                          backgroundColor: const Color(0xFFF8F9FA),
+                          backgroundImage: captain['profileImage'] != null ? NetworkImage(captain['profileImage']) : null,
+                          child: captain['profileImage'] == null ? const Icon(Icons.person, size: 35, color: Colors.grey) : null,
                         ),
-                      ),
-                      const SizedBox(width: 15),
-                      Container(
-                        height: 55,
-                        width: 55,
-                        decoration: BoxDecoration(color: Colors.redAccent.withOpacity(0.1), borderRadius: BorderRadius.circular(15)),
-                        child: IconButton(onPressed: () {}, icon: const Icon(Icons.emergency_rounded, color: Colors.redAccent)),
-                      ),
-                    ],
-                  ),
-                ],
+                        const SizedBox(width: 15),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(captain['name'] ?? "Driver", style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                              Row(
+                                children: [
+                                  const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
+                                  Text(" ${captain['rating'] ?? '5.0'} • ${vehicle?['plateNumber'] ?? ''} • ${vehicle?['model'] ?? ''}", style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        _callButton(Icons.message_rounded, Colors.blue),
+                        const SizedBox(width: 10),
+                        _callButton(Icons.call_rounded, Colors.green),
+                      ],
+                    ),
+                    
+                    const SizedBox(height: 30),
+                  ],
+                ),
+              ),
+            )
+          else
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(25),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(35)),
+                  boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 20)],
+                ),
+                child: Column(
+                  children: [
+                    const SizedBox(height: 10),
+                    const LinearProgressIndicator(), 
+                    const SizedBox(height: 20),
+                    Text(statusText, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: statusColor)),
+                    const SizedBox(height: 10),
+                    const Text("Connecting you with nearby captains...", style: TextStyle(color: Colors.grey)),
+                    const SizedBox(height: 20),
+                  ],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -165,6 +275,88 @@ class RideTrackingScreen extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(color: color.withOpacity(0.1), shape: BoxShape.circle),
       child: Icon(icon, color: color, size: 20),
+    );
+  }
+  
+  LatLng _getLatLng(dynamic locationData) {
+    if (locationData == null) return const LatLng(12.9716, 77.5946);
+    
+    // Handle GeoJSON
+    if (locationData is Map && locationData['coordinates'] is List) {
+       final coords = locationData['coordinates'];
+       return LatLng(coords[1].toDouble(), coords[0].toDouble());
+    }
+    
+    // Handle legacy
+    if (locationData is Map && locationData['latitude'] != null) {
+      return LatLng(locationData['latitude'].toDouble(), locationData['longitude'].toDouble());
+    }
+    
+    return const LatLng(12.9716, 77.5946);
+  }
+
+  void _showReviewDialog() {
+    double selectedRating = 5.0;
+    final reviewController = TextEditingController();
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Center(child: Text("How was your trip?", style: TextStyle(fontWeight: FontWeight.bold))),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+               const Text("Rate your experience with the captain"),
+               const SizedBox(height: 20),
+               Row(
+                 mainAxisAlignment: MainAxisAlignment.center,
+                 children: List.generate(5, (index) {
+                   return IconButton(
+                     icon: Icon(
+                       Icons.star, 
+                       color: index < selectedRating ? Colors.amber : Colors.grey[300], 
+                       size: 40
+                     ),
+                     onPressed: () {
+                        setDialogState(() {
+                          selectedRating = index + 1.0;
+                        });
+                     },
+                   );
+                 }),
+               ),
+               const SizedBox(height: 20),
+               TextField(
+                 controller: reviewController,
+                 decoration: const InputDecoration(
+                   hintText: "Write a review (optional)",
+                   border: OutlineInputBorder(),
+                 ),
+                 maxLines: 3,
+               ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                 // Update ride with rating and review
+                 await ApiService.updateRide(widget.rideId, {
+                    'rating': selectedRating,
+                    'review': reviewController.text,
+                 });
+                 if (context.mounted) {
+                   Navigator.pop(ctx);
+                   Navigator.pop(context); // Exit tracking screen
+                 }
+              },
+              child: const Text("SUBMIT", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
+            )
+          ],
+        ),
+      )
     );
   }
 }

@@ -4,14 +4,14 @@ const rideSchema = new mongoose.Schema({
     rider: { type: mongoose.Schema.Types.ObjectId, ref: 'Rider', required: true },
     captain: { type: mongoose.Schema.Types.ObjectId, ref: 'Captain' },
     pickupLocation: {
-        address: { type: String, required: true },
-        latitude: { type: Number },
-        longitude: { type: Number },
+        type: { type: String, enum: ['Point'], default: 'Point' },
+        coordinates: { type: [Number], required: true }, // [longitude, latitude]
+        address: { type: String, required: true }
     },
     destinationLocation: {
-        address: { type: String, required: true },
-        latitude: { type: Number },
-        longitude: { type: Number },
+        type: { type: String, enum: ['Point'], default: 'Point' },
+        coordinates: { type: [Number], required: true }, // [longitude, latitude]
+        address: { type: String, required: true }
     },
     fare: { type: Number, required: true },
     distance: { type: String },
@@ -19,10 +19,16 @@ const rideSchema = new mongoose.Schema({
     paymentMethod: { type: String, default: 'Cash' },
     status: {
         type: String,
-        enum: ['requested', 'accepted', 'ongoing', 'completed', 'cancelled'],
+        enum: ['requested', 'accepted', 'arrived', 'on_trip', 'completed', 'cancelled'],
         default: 'requested'
     },
+    otp: { type: String },
+    rating: { type: Number },
+    review: { type: String },
     createdAt: { type: Date, default: Date.now }
 });
+
+rideSchema.index({ pickupLocation: '2dsphere' });
+rideSchema.index({ destinationLocation: '2dsphere' }); // Also good for analytics later
 
 module.exports = mongoose.model('Ride', rideSchema);

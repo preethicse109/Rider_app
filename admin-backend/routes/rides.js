@@ -4,7 +4,8 @@ const rideController = require('../controllers/rideController');
 
 router.get('/', rideController.getAllRides);
 router.post('/', rideController.createRide);
+router.get('/rider/:riderId', rideController.getRiderRides); // Specific route first
+router.get('/:id', rideController.getRideById); // Generic later
 router.patch('/:id', rideController.updateRideStatus);
-router.get('/rider/:riderId', rideController.getRiderRides);
 
 module.exports = router;

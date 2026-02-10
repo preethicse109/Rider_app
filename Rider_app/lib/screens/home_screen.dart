@@ -7,6 +7,7 @@ import 'package:rider_app/providers/auth_provider.dart';
 import 'package:rider_app/services/api_service.dart';
 import 'package:rider_app/widgets/location_input.dart';
 import 'package:rider_app/widgets/ride_option_card.dart';
+import 'package:rider_app/screens/ride_tracking_screen.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
@@ -180,18 +181,17 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         'status': 'requested',
       };
 
-      await ApiService.requestRide(rideData);
+      final rideResponse = await ApiService.requestRide(rideData);
 
       if (mounted) {
-        showDialog(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text("Ride Requested!"),
-            content: const Text("We are looking for nearby captains. You can view progress in the Activity tab."),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Awesome"))
-            ],
-          )
+        // Navigate
+        Navigator.of(context).push(
+           MaterialPageRoute(
+             builder: (ctx) => RideTrackingScreen(
+               rideId: rideResponse['_id'], 
+               initialRideData: rideResponse
+             )
+           )
         );
       }
     } catch (e) {

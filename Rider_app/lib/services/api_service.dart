@@ -87,4 +87,21 @@ class ApiService {
     );
     return json.decode(response.body);
   }
+
+  static Future<Map<String, dynamic>> getRide(String rideId) async {
+    final response = await http.get(Uri.parse('$baseUrl/rides/$rideId'));
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to load ride');
+    }
+  }
+  static Future<dynamic> updateRide(String rideId, Map<String, dynamic> data) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/rides/$rideId'),
+      headers: {'Content-Type': 'application/json'},
+      body: json.encode(data),
+    );
+    return json.decode(response.body);
+  }
 }

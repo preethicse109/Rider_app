@@ -12,11 +12,18 @@ const captainSchema = new mongoose.Schema({
         color: { type: String },
         type: { type: String },
     },
+    location: {
+        type: { type: String, enum: ['Point'], default: 'Point' },
+        coordinates: { type: [Number], default: [0, 0] } // [longitude, latitude]
+    },
+    lastLocationUpdate: { type: Date },
     rating: { type: Number, default: 5.0 },
     totalTrips: { type: Number, default: 0 },
     isOnline: { type: Boolean, default: false },
     status: { type: String, enum: ['active', 'suspended', 'pending'], default: 'pending' },
     createdAt: { type: Date, default: Date.now }
 });
+
+captainSchema.index({ location: '2dsphere' });
 
 module.exports = mongoose.model('Captain', captainSchema);

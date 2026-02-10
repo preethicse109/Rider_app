@@ -33,12 +33,21 @@ class ApiService {
   }
 
   // --- Captain Specific API ---
-  static Future<List<dynamic>> getPendingRides() async {
-    final response = await http.get(Uri.parse('$baseUrl/rides')); 
+  static Future<List<dynamic>> getPendingRides({double? lat, double? lon}) async {
+    String query = '';
+    if (lat != null && lon != null) {
+      query = '?lat=$lat&lon=$lon&radius=5000';
+    }
+    final uri = Uri.parse('$baseUrl/rides$query');
+    print("Fetching rides from: $uri"); // Debug log
+
+    final response = await http.get(uri); 
+    
     if (response.statusCode == 200) {
-      return json.decode(response.body);
+      return List<dynamic>.from(json.decode(response.body));
     } else {
-      throw Exception('Failed to load rides');
+      print("Failed to load rides: ${response.statusCode} - ${response.body}"); // Debug log
+      throw Exception('Failed to load rides: ${response.body}');
     }
   }
 
@@ -71,6 +80,22 @@ class ApiService {
         'status': status,
       }),
     );
+    return json.decode(response.body);
+  }
+  static Future<dynamic> updateRideStatusWithOTP(String rideId, String status, String otp) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/rides/$rideId'),
+      headers: {'Content-Type': 'application/json'},
+      body: json.encode({
+        'status': status,
+        'otp': otp,
+      }),
+    );
+    
+    if (response.statusCode != 200) {
+      throw Exception(json.decode(response.body)['message'] ?? 'Failed to update ride');
+    }
+    
     return json.decode(response.body);
   }
 }

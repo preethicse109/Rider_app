@@ -59,14 +59,42 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _checkForNewRides() async {
     try {
-      final rides = await ApiService.getPendingRides();
-      // Filter for requested rides with no captain assigned
-      final requestedRides = rides.where((r) => r['status'] == 'requested' && r['captain'] == null).toList();
+      Position position = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
       
-      if (requestedRides.isNotEmpty && mounted) {
-        // Show the first one found for demo purposes
-        final ride = requestedRides[0];
-        _showIncomingRequest(ride);
+      // Update map to current location if idle
+      if (!isRideActive) {
+        mapController.animateCamera(CameraUpdate.newLatLng(LatLng(position.latitude, position.longitude)));
+      }
+
+      // Sync location to backend so rider can see it
+      final captainId = Provider.of<CaptainProvider>(context, listen: false).captain?['_id'];
+      if (captainId != null) {
+        debugPrint("Syncing location for Captain: $captainId at ${position.latitude}, ${position.longitude}");
+        // Run in background / don't await strictly to avoid blocking UI or polling
+        ApiService.updateCaptainStatus(captainId, {
+          'location': {
+            'type': 'Point',
+            'coordinates': [position.longitude, position.latitude]
+          }
+        }).catchError((e) => debugPrint("Loc update failed: $e"));
+      }
+
+      final maxDistance = 5000; // 5km
+      try {
+        final rides = await ApiService.getPendingRides(
+            lat: position.latitude, 
+            lon: position.longitude
+        );
+        // Filter for requested rides with no captain assigned
+        final requestedRides = rides.where((r) => r['status'] == 'requested' && r['captain'] == null).toList();
+        
+        if (requestedRides.isNotEmpty && mounted) {
+          // Show the first one found (which is nearest now due to backend sort)
+          final ride = requestedRides[0];
+          _showIncomingRequest(ride);
+        }
+      } catch(e) {
+         debugPrint("Skipping ride update due to error: $e");
       }
     } catch (e) {
       debugPrint("Error fetching rides: $e");
@@ -456,11 +484,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ] else if (rideStatus == 'started') ...[
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () async {
-                      await ApiService.updateRideStatus(activeRide!['_id'], 'on_trip');
-                      setState(() => rideStatus = 'on_trip');
-                      _addPolylines();
-                    },
+                    onPressed: () => _showOtpDialog(),
                     style: ElevatedButton.styleFrom(backgroundColor: AppColors.success),
                     child: const Text('START TRIP'),
                   ),
@@ -570,6 +594,60 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  void _showOtpDialog() {
+    final otpController = TextEditingController();
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text("Verify Ride OTP", style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text("Ask the rider for the 4-digit OTP to start the trip."),
+            const SizedBox(height: 20),
+            TextField(
+              controller: otpController,
+              keyboardType: TextInputType.number,
+              maxLength: 4,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, letterSpacing: 8),
+              decoration: InputDecoration(
+                hintText: "0000",
+                filled: true,
+                fillColor: Colors.grey[100],
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("CANCEL", style: TextStyle(color: Colors.grey))),
+          ElevatedButton(
+            onPressed: () async {
+              if (otpController.text.length < 4) return;
+              try {
+                await ApiService.updateRideStatusWithOTP(activeRide!['_id'], 'on_trip', otpController.text);
+                if (mounted) {
+                  Navigator.pop(ctx);
+                  setState(() => rideStatus = 'on_trip');
+                  _addPolylines();
+                }
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()), backgroundColor: Colors.red));
+                }
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            child: const Text("VERIFY & START"),
+          ),
+        ],
+      ),
     );
   }
 }

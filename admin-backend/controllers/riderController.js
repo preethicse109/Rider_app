@@ -21,7 +21,7 @@ exports.createRider = async (req, res) => {
 
 exports.updateRider = async (req, res) => {
     try {
-        const updatedRider = await Rider.findByIdAndUpdate(req.params.id, req.body, { new: true });
+        const updatedRider = await Rider.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
         res.json(updatedRider);
     } catch (err) {
         res.status(400).json({ message: err.message });
