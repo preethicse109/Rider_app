@@ -1,9 +1,18 @@
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:rider_app/providers/auth_provider.dart';
 import 'package:rider_app/screens/splash_screen.dart';
 
 void main() {
-  runApp(const MyApp());
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+      ],
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
@@ -21,7 +30,7 @@ class MyApp extends StatelessWidget {
           secondary: Colors.black,
         ),
         useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF8F9FA), // Professional light grey background
+        scaffoldBackgroundColor: const Color(0xFFF8F9FA), 
         cardTheme: CardThemeData(
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),

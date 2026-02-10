@@ -1,39 +1,50 @@
+
 import 'package:flutter/material.dart';
-
-class CaptainModel {
-  String name;
-  String email;
-  String phone;
-  String vehicleType;
-  String vehicleModel;
-  String plateNumber;
-  String vehicleColor;
-  bool isVerified;
-
-  CaptainModel({
-    this.name = 'Captain Arun Kumar',
-    this.email = 'arun.kumar@example.com',
-    this.phone = '+91 98765 43210',
-    this.vehicleType = 'Car',
-    this.vehicleModel = 'Maruti Suzuki Swift',
-    this.plateNumber = 'KA 01 MG 1234',
-    this.vehicleColor = 'Midnight Blue',
-    this.isVerified = false,
-  });
-}
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 
 class CaptainProvider with ChangeNotifier {
-  CaptainModel _captain = CaptainModel();
+  Map<String, dynamic>? _captain;
+  String? _token;
 
-  CaptainModel get captain => _captain;
+  Map<String, dynamic>? get captain => _captain;
+  String? get token => _token;
 
-  void updateCaptain(CaptainModel newCaptain) {
-    _captain = newCaptain;
+  bool get isAuthenticated => _token != null;
+
+  CaptainProvider() {
+    _loadSession();
+  }
+
+  Future<void> _loadSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedCaptain = prefs.getString('captain');
+    final savedToken = prefs.getString('token');
+
+    if (savedCaptain != null && savedToken != null) {
+      _captain = json.decode(savedCaptain);
+      _token = savedToken;
+      notifyListeners();
+    }
+  }
+
+  Future<void> saveSession(Map<String, dynamic> captain, String token) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('captain', json.encode(captain));
+    await prefs.setString('token', token);
+    
+    _captain = captain;
+    _token = token;
     notifyListeners();
   }
 
-  void setVerification(bool status) {
-    _captain.isVerified = status;
+  Future<void> logout() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('captain');
+    await prefs.remove('token');
+    
+    _captain = null;
+    _token = null;
     notifyListeners();
   }
 }

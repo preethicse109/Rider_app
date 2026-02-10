@@ -2,9 +2,72 @@
 import 'package:flutter/material.dart';
 import 'package:rider_app/screens/login_screen.dart';
 import 'package:rider_app/widgets/custom_text_field.dart';
+import 'package:rider_app/services/api_service.dart';
+import 'package:provider/provider.dart';
+import 'package:rider_app/providers/auth_provider.dart';
+import 'package:rider_app/screens/dynamic_home_screen.dart';
 
-class RegisterScreen extends StatelessWidget {
+class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
+
+  @override
+  State<RegisterScreen> createState() => _RegisterScreenState();
+}
+
+class _RegisterScreenState extends State<RegisterScreen> {
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  bool _isLoading = false;
+
+  void _handleRegister() async {
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final phone = _phoneController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (name.isEmpty || email.isEmpty || phone.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please fill all fields')),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final result = await ApiService.register({
+        'name': name,
+        'email': email,
+        'phone': phone,
+        'password': password,
+      });
+
+      if (mounted) {
+        final authProvider = Provider.of<AuthProvider>(context, listen: false);
+        await authProvider.saveSession(result['user'], result['token']);
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Registration successful!')),
+        );
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => DynamicHomeScreen()),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Registration failed: ${e.toString()}')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,46 +103,43 @@ class RegisterScreen extends StatelessWidget {
               const SizedBox(height: 40),
 
               _inputLabel("FULL NAME"),
-              const CustomTextField(
+              CustomTextField(
                 label: 'Enter your name',
                 icon: Icons.person_outline_rounded,
+                controller: _nameController,
               ),
               const SizedBox(height: 25),
 
               _inputLabel("EMAIL ADDRESS"),
-              const CustomTextField(
+              CustomTextField(
                 label: 'name@example.com',
                 icon: Icons.alternate_email_rounded,
+                controller: _emailController,
               ),
               const SizedBox(height: 25),
 
               _inputLabel("PHONE NUMBER"),
-              const CustomTextField(
+              CustomTextField(
                 label: '+91 00000 00000',
                 icon: Icons.phone_android_rounded,
+                controller: _phoneController,
               ),
               const SizedBox(height: 25),
 
               _inputLabel("PASSWORD"),
-              const CustomTextField(
+              CustomTextField(
                 label: 'Create a strong password',
                 icon: Icons.lock_outline_rounded,
                 isPassword: true,
+                controller: _passwordController,
               ),
               const SizedBox(height: 45),
 
-              // Premium Register Button
               SizedBox(
                 width: double.infinity,
                 height: 60,
                 child: ElevatedButton(
-                  onPressed: () {
-                    // Simulate registration
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(builder: (context) => const LoginScreen()),
-                    );
-                  },
+                  onPressed: _isLoading ? null : _handleRegister,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.black,
                     foregroundColor: Colors.white,
@@ -89,24 +149,25 @@ class RegisterScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(18),
                     ),
                   ),
-                  child: const Text(
-                    'CREATE ACCOUNT',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
+                  child: _isLoading
+                      ? const CircularProgressIndicator(color: Colors.white)
+                      : const Text(
+                          'CREATE ACCOUNT',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
                 ),
               ),
               const SizedBox(height: 35),
 
-              // Login Link
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                   Text("Already have an account? ", style: TextStyle(color: Colors.grey[600])),
-                   GestureDetector(
+                  Text("Already have an account? ", style: TextStyle(color: Colors.grey[600])),
+                  GestureDetector(
                     onTap: () {
                       Navigator.pushReplacement(
                         context,

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/captain_provider.dart';
 import '../utils/app_colors.dart';
 
 class EarningsScreen extends StatelessWidget {
@@ -17,61 +19,64 @@ class EarningsScreen extends StatelessWidget {
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Period Selector
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  _buildPeriodTab('Today', true),
-                  _buildPeriodTab('Weekly', false),
-                  _buildPeriodTab('Monthly', false),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Main Earnings Card
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppColors.primary, Color(0xFF6366F1)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(32),
-                boxShadow: [
-                  BoxShadow(color: AppColors.primary.withOpacity(0.3), blurRadius: 20, offset: const Offset(0, 10)),
-                ],
-              ),
-              child: Column(
-                children: [
-                  const Text('Total Earnings', style: TextStyle(color: Colors.white70, fontSize: 16)),
-                  const SizedBox(height: 8),
-                  const Text('₹1,245.50', style: TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 24),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+      body: Consumer<CaptainProvider>(
+        builder: (context, provider, child) {
+          final captain = provider.captain;
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Period Selector
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
                     children: [
-                      _buildMiniStat('Trips', '12'),
-                      _buildMiniStat('Hours', '8.5'),
-                      _buildMiniStat('Bonus', '₹200'),
+                      _buildPeriodTab('Today', true),
+                      _buildPeriodTab('Weekly', false),
+                      _buildPeriodTab('Monthly', false),
                     ],
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 32),
+                ),
+                const SizedBox(height: 24),
+
+                // Main Earnings Card
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [AppColors.primary, Color(0xFF6366F1)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(32),
+                    boxShadow: [
+                      BoxShadow(color: AppColors.primary.withOpacity(0.3), blurRadius: 20, offset: const Offset(0, 10)),
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      const Text('Total Earnings', style: TextStyle(color: Colors.white70, fontSize: 16)),
+                      const SizedBox(height: 8),
+                      const Text('₹1,245.50', style: TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 24),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          _buildMiniStat('Trips', '${captain?['totalTrips'] ?? '0'}'),
+                          _buildMiniStat('Hours', '8.5'),
+                          _buildMiniStat('Bonus', '₹200'),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 32),
 
             // Earnings Chart Section
             _buildSectionHeader('Earning Activity'),
@@ -105,13 +110,14 @@ class EarningsScreen extends StatelessWidget {
             _buildReviewCard('Arjun S.', 5.0, 'Very professional and polite driver. The car was clean.', '2 hours ago'),
             _buildReviewCard('Priya M.', 4.0, 'Good driving skills, reaching on time.', 'Yesterday'),
             _buildReviewCard('Rahul K.', 5.0, 'Best experience so far! Highly recommended.', '2 days ago'),
-            
             const SizedBox(height: 40),
           ],
         ),
-      ),
-    );
-  }
+      );
+    },
+  ),
+);
+}
 
   Widget _buildPeriodTab(String title, bool isActive) {
     return Expanded(

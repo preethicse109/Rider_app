@@ -6,6 +6,8 @@ class RideOptionCard extends StatelessWidget {
   final String etaOrRating;
   final String price;
   final IconData icon;
+  final bool isSelected;
+  final VoidCallback onTap;
 
   const RideOptionCard({
     super.key,
@@ -13,29 +15,30 @@ class RideOptionCard extends StatelessWidget {
     required this.etaOrRating,
     required this.price,
     required this.icon,
+    this.isSelected = false,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
+      elevation: isSelected ? 4 : 1,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(15),
+        side: isSelected ? const BorderSide(color: Colors.amber, width: 2) : BorderSide.none,
+      ),
       child: ListTile(
+        onTap: onTap,
         leading: CircleAvatar(
-          backgroundColor: Colors.amber[100],
+          backgroundColor: isSelected ? Colors.amber : Colors.amber[100],
           child: Icon(icon, color: Colors.black),
         ),
-        title: Text(type),
+        title: Text(type, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
         subtitle: Text(etaOrRating),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              price,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-            const Icon(Icons.arrow_forward_ios, size: 14, color: Colors.grey),
-          ],
+        trailing: Text(
+          price,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
       ),
     );

@@ -1,0 +1,90 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+class ApiService {
+  static const String baseUrl = 'http://192.168.137.1:5000/api'; // Desktop/Emulator localhost
+
+  // For Android Emulator, use 'http://10.0.2.2:5000/api'
+  // static const String baseUrl = 'http://10.0.2.2:5000/api';
+
+  // --- Auth API ---
+  static Future<dynamic> riderPhoneLogin(String phone) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/rider/phone-login'),
+      headers: {'Content-Type': 'application/json'},
+      body: json.encode({'phone': phone}),
+    );
+    return json.decode(response.body);
+  }
+
+  static Future<dynamic> riderVerifyOtp(String phone, String otp) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/rider/verify-otp'),
+      headers: {'Content-Type': 'application/json'},
+      body: json.encode({'phone': phone, 'otp': otp}),
+    );
+    return json.decode(response.body);
+  }
+
+  static Future<dynamic> login(String email, String password) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/rider/login'),
+      headers: {'Content-Type': 'application/json'},
+      body: json.encode({'email': email, 'password': password}),
+    );
+    return json.decode(response.body);
+  }
+
+  static Future<dynamic> register(Map<String, dynamic> data) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/rider/register'),
+      headers: {'Content-Type': 'application/json'},
+      body: json.encode(data),
+    );
+    return json.decode(response.body);
+  }
+
+  // --- Rider API ---
+  static Future<List<dynamic>> getRiders() async {
+    final response = await http.get(Uri.parse('$baseUrl/riders'));
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to load riders');
+    }
+  }
+
+  static Future<dynamic> createRider(Map<String, dynamic> data) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/riders'),
+      headers: {'Content-Type': 'application/json'},
+      body: json.encode(data),
+    );
+    return json.decode(response.body);
+  }
+
+  static Future<List<dynamic>> getRiderRides(String riderId) async {
+    final response = await http.get(Uri.parse('$baseUrl/rides/rider/$riderId'));
+    return json.decode(response.body);
+  }
+
+  // --- Captain Specific API ---
+  static Future<List<dynamic>> getCaptains() async {
+    final response = await http.get(Uri.parse('$baseUrl/captains'));
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to load captains');
+    }
+  }
+
+  // --- Ride API ---
+  static Future<dynamic> requestRide(Map<String, dynamic> rideData) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/rides'),
+      headers: {'Content-Type': 'application/json'},
+      body: json.encode(rideData),
+    );
+    return json.decode(response.body);
+  }
+}

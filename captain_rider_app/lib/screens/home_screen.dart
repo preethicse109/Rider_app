@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
@@ -6,6 +7,8 @@ import '../utils/app_colors.dart';
 import '../providers/captain_provider.dart';
 import 'profile_screen.dart';
 import 'earnings_screen.dart';
+import 'login_screen.dart';
+import '../services/api_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -18,6 +21,10 @@ class _HomeScreenState extends State<HomeScreen> {
   bool isOnline = false;
   bool isRideActive = false;
   String rideStatus = 'idle'; // idle, pickup, started, on_trip
+  Map<String, dynamic>? activeRide;
+  
+  // Timer for polling new rides
+  Timer? _ridePollTimer;
   
   late GoogleMapController mapController;
   final LatLng _initialPosition = const LatLng(12.9716, 77.5946); // Bangalore
@@ -29,6 +36,48 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _checkLocationPermission();
+  }
+
+  @override
+  void dispose() {
+    _ridePollTimer?.cancel();
+    super.dispose();
+  }
+
+  void _startPolling() {
+    _ridePollTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
+      if (isOnline && !isRideActive) {
+        _checkForNewRides();
+      }
+    });
+  }
+
+  void _stopPolling() {
+    _ridePollTimer?.cancel();
+    _ridePollTimer = null;
+  }
+
+  Future<void> _checkForNewRides() async {
+    try {
+      final rides = await ApiService.getPendingRides();
+      // Filter for requested rides with no captain assigned
+      final requestedRides = rides.where((r) => r['status'] == 'requested' && r['captain'] == null).toList();
+      
+      if (requestedRides.isNotEmpty && mounted) {
+        // Show the first one found for demo purposes
+        final ride = requestedRides[0];
+        _showIncomingRequest(ride);
+      }
+    } catch (e) {
+      debugPrint("Error fetching rides: $e");
+    }
+  }
+
+  Future<void> _updateStatusInBackend(bool online) async {
+    final captainId = Provider.of<CaptainProvider>(context, listen: false).captain?['_id'];
+    if (captainId != null) {
+      await ApiService.updateCaptainStatus(captainId, {'isOnline': online});
+    }
   }
 
   Future<void> _checkLocationPermission() async {
@@ -60,20 +109,23 @@ class _HomeScreenState extends State<HomeScreen> {
   void _addMarkers() {
     setState(() {
       _markers.clear();
-      if (isRideActive) {
+      if (isRideActive && activeRide != null) {
+        final pickup = activeRide!['pickupLocation'];
+        final dropoff = activeRide!['destinationLocation'];
+        
         _markers.add(
           Marker(
-            markerId: MarkerId('pickup'),
-            position: LatLng(12.9716, 77.5946),
-            infoWindow: InfoWindow(title: 'Pickup Location'),
+            markerId: const MarkerId('pickup'),
+            position: LatLng(pickup['latitude'], pickup['longitude']),
+            infoWindow: InfoWindow(title: 'Pickup: ${pickup['address']}'),
             icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
           ),
         );
         _markers.add(
-          const Marker(
-            markerId: MarkerId('dropoff'),
-            position: LatLng(12.9800, 77.6500),
-            infoWindow: InfoWindow(title: 'Dropoff Location'),
+          Marker(
+            markerId: const MarkerId('dropoff'),
+            position: LatLng(dropoff['latitude'], dropoff['longitude']),
+            infoWindow: InfoWindow(title: 'Dropoff: ${dropoff['address']}'),
           ),
         );
       }
@@ -191,11 +243,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        _buildStatColumn('EARNINGS', '₹1,250'),
+                        _buildStatColumn('EARNINGS', '₹1,250'), // Keep hardcoded for now or add to provider
                         const SizedBox(height: 40, child: VerticalDivider()),
-                        _buildStatColumn('TRIPS', '12'),
+                        _buildStatColumn('TRIPS', '${captain?['totalTrips'] ?? '0'}'),
                         const SizedBox(height: 40, child: VerticalDivider()),
-                        _buildStatColumn('RATING', '4.9★'),
+                        _buildStatColumn('RATING', '${captain?['rating'] ?? '5.0'}★'),
                       ],
                     ),
                   ),
@@ -206,8 +258,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       setState(() {
                         isOnline = !isOnline;
                       });
+                      _updateStatusInBackend(isOnline);
                       if (isOnline) {
-                        _showIncomingRequest();
+                        _startPolling();
+                      } else {
+                        _stopPolling();
                       }
                     },
                     child: Container(
@@ -262,7 +317,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildDrawer(BuildContext context, CaptainModel captain) {
+  Widget _buildDrawer(BuildContext context, Map<String, dynamic>? captain) {
     return Drawer(
       backgroundColor: AppColors.background,
       child: Column(
@@ -272,8 +327,8 @@ class _HomeScreenState extends State<HomeScreen> {
             currentAccountPicture: const CircleAvatar(
               backgroundImage: NetworkImage('https://i.pravatar.cc/150?u=captain'),
             ),
-            accountName: Text(captain.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-            accountEmail: Text(captain.phone),
+            accountName: Text(captain?['name'] ?? 'Captain', style: const TextStyle(fontWeight: FontWeight.bold)),
+            accountEmail: Text(captain?['phone'] ?? ''),
           ),
           ListTile(
             leading: const Icon(Icons.person_outline),
@@ -322,7 +377,16 @@ class _HomeScreenState extends State<HomeScreen> {
           ListTile(
             leading: const Icon(Icons.logout, color: AppColors.error),
             title: const Text('Logout', style: TextStyle(color: AppColors.error)),
-            onTap: () => Navigator.pop(context),
+            onTap: () async {
+              Navigator.pop(context);
+              await Provider.of<CaptainProvider>(context, listen: false).logout();
+              if (context.mounted) {
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (context) => LoginScreen()),
+                  (route) => false,
+                );
+              }
+            },
           ),
           const SizedBox(height: 20),
         ],
@@ -344,17 +408,17 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           Row(
             children: [
-              const CircleAvatar(
+              CircleAvatar(
                 radius: 24,
-                backgroundImage: NetworkImage('https://i.pravatar.cc/150?u=rider'),
+                backgroundImage: NetworkImage(activeRide?['rider']?['profileImage'] ?? 'https://i.pravatar.cc/150?u=rider'),
               ),
               const SizedBox(width: 16),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Rider: Sarah Wilson', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    Text('4.8 ★ | Cash Payment', style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                    Text('Rider: ${activeRide?['rider']?['name'] ?? 'Sarah Wilson'}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    Text('${activeRide?['rider']?['rating'] ?? '4.8'} ★ | Cash Payment', style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
                   ],
                 ),
               ),
@@ -370,7 +434,9 @@ class _HomeScreenState extends State<HomeScreen> {
             rideStatus == 'pickup' ? Icons.circle_outlined : Icons.location_on,
             rideStatus == 'pickup' ? AppColors.primary : Colors.red,
             rideStatus == 'pickup' ? 'PICKUP' : 'DROPOFF',
-            rideStatus == 'pickup' ? '123, Luxury Heights, Indiranagar' : 'Tech Park, Whitefield - Block C',
+            rideStatus == 'pickup' 
+              ? (activeRide?['pickupLocation']?['address'] ?? 'Loading...') 
+              : (activeRide?['destinationLocation']?['address'] ?? 'Loading...'),
           ),
           const SizedBox(height: 24),
           Row(
@@ -378,7 +444,8 @@ class _HomeScreenState extends State<HomeScreen> {
               if (rideStatus == 'pickup') ...[
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () {
+                    onPressed: () async {
+                      await ApiService.updateRideStatus(activeRide!['_id'], 'arrived');
                       setState(() => rideStatus = 'started');
                       _addMarkers();
                     },
@@ -389,7 +456,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ] else if (rideStatus == 'started') ...[
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () {
+                    onPressed: () async {
+                      await ApiService.updateRideStatus(activeRide!['_id'], 'on_trip');
                       setState(() => rideStatus = 'on_trip');
                       _addPolylines();
                     },
@@ -400,10 +468,12 @@ class _HomeScreenState extends State<HomeScreen> {
               ] else ...[
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () {
+                    onPressed: () async {
+                      await ApiService.updateRideStatus(activeRide!['_id'], 'completed');
                       setState(() {
                         isRideActive = false;
                         rideStatus = 'idle';
+                        activeRide = null;
                         _markers.clear();
                         _polylines.clear();
                       });
@@ -430,13 +500,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _addPolylines() {
     setState(() {
+      final pickup = activeRide!['pickupLocation'];
+      final dropoff = activeRide!['destinationLocation'];
       _polylines.add(
-        const Polyline(
-          polylineId: PolylineId('route'),
+        Polyline(
+          polylineId: const PolylineId('route'),
           points: [
-            LatLng(12.9716, 77.5946),
-            LatLng(12.9750, 77.6200),
-            LatLng(12.9800, 77.6500),
+            LatLng(pickup['latitude'], pickup['longitude']),
+            LatLng(dropoff['latitude'], dropoff['longitude']),
           ],
           color: AppColors.primary,
           width: 5,
@@ -445,26 +516,33 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _showIncomingRequest() {
-    // Basic simulation of a request
-    Future.delayed(const Duration(seconds: 2), () {
-      if (isOnline && mounted) {
-        showModalBottomSheet(
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: Colors.transparent,
-          builder: (context) => RideRequestSheet(
-            onAccept: () {
-              setState(() {
-                isRideActive = true;
-                rideStatus = 'pickup';
-              });
-              _addMarkers();
-            },
-          ),
-        );
-      }
-    });
+  bool _isRequestShowing = false;
+  void _showIncomingRequest(Map<String, dynamic> ride) {
+    if (_isRequestShowing) return;
+    _isRequestShowing = true;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => RideRequestSheet(
+        ride: ride,
+        onAccept: () async {
+          final captainId = Provider.of<CaptainProvider>(context, listen: false).captain?['_id'];
+          await ApiService.acceptRide(ride['_id'], captainId!);
+          setState(() {
+            activeRide = ride;
+            isRideActive = true;
+            rideStatus = 'pickup';
+          });
+          _addMarkers();
+          _isRequestShowing = false;
+        },
+        onReject: () {
+          _isRequestShowing = false;
+        },
+      ),
+    ).then((_) => _isRequestShowing = false);
   }
 
   Widget _buildStatColumn(String label, String value) {
@@ -497,11 +575,22 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class RideRequestSheet extends StatelessWidget {
+  final Map<String, dynamic> ride;
   final VoidCallback onAccept;
-  const RideRequestSheet({super.key, required this.onAccept});
+  final VoidCallback onReject;
+
+  const RideRequestSheet({
+    super.key, 
+    required this.ride, 
+    required this.onAccept,
+    required this.onReject,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final pickup = ride['pickupLocation'];
+    final destination = ride['destinationLocation'];
+
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -525,17 +614,17 @@ class RideRequestSheet extends StatelessWidget {
             style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 24),
-          _buildLocationRow(Icons.circle_outlined, AppColors.primary, 'Pickup', '123, Luxury Heights, Indiranagar'),
+          _buildLocationRow(Icons.circle_outlined, AppColors.primary, 'Pickup', pickup['address'] ?? 'Loading...'),
           const Padding(
             padding: EdgeInsets.only(left: 11),
             child: SizedBox(height: 20, child: VerticalDivider(thickness: 2)),
           ),
-          _buildLocationRow(Icons.location_on, Colors.red, 'Dropoff', 'Tech Park, Whitefield - Block C'),
+          _buildLocationRow(Icons.location_on, Colors.red, 'Dropoff', destination['address'] ?? 'Loading...'),
           const SizedBox(height: 32),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildInfoChip(Icons.currency_rupee, '₹450.00'),
+              _buildInfoChip(Icons.currency_rupee, '₹${ride['fare'] ?? '0'}'),
               _buildInfoChip(Icons.ads_click, '8.5 km'),
               _buildInfoChip(Icons.timer_outlined, '15 min'),
             ],
@@ -545,7 +634,10 @@ class RideRequestSheet extends StatelessWidget {
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    onReject();
+                  },
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 18),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),

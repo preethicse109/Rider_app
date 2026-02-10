@@ -1,84 +1,104 @@
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:rider_app/providers/auth_provider.dart';
+import 'package:rider_app/services/api_service.dart';
+import 'package:intl/intl.dart';
 
-class ActivityScreen extends StatelessWidget {
+class ActivityScreen extends StatefulWidget {
   const ActivityScreen({super.key});
+
+  @override
+  State<ActivityScreen> createState() => _ActivityScreenState();
+}
+
+class _ActivityScreenState extends State<ActivityScreen> {
+  bool _isLoading = true;
+  List<dynamic> _rides = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchActivity();
+  }
+
+  Future<void> _fetchActivity() async {
+    try {
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      if (authProvider.user != null) {
+        final rides = await ApiService.getRiderRides(authProvider.user!['_id']);
+        setState(() {
+          _rides = rides;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error fetching activity: $e')),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-        title: const Text("Your Activity"),
+        title: const Text("Your Activity", style: TextStyle(fontWeight: FontWeight.bold)),
         backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(color: Colors.black.withOpacity(0.05), height: 1),
-        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: () {
+              setState(() => _isLoading = true);
+              _fetchActivity();
+            },
+          )
+        ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 25),
-        physics: const BouncingScrollPhysics(),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _rides.isEmpty
+              ? _buildEmptyState()
+              : ListView.builder(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: _rides.length,
+                  itemBuilder: (context, index) {
+                    final ride = _rides[index];
+                    return _activityTile(ride);
+                  },
+                ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _buildActivityGroup("Today", [
-            _activityTile(
-              "Express Bike Ride",
-              "Completed • 10:30 AM",
-              "₹45.00",
-              Icons.motorcycle_rounded,
-              Colors.blue,
-            ),
-          ]),
-          const SizedBox(height: 30),
-          _buildActivityGroup("Yesterday", [
-            _activityTile(
-              "Evening Auto Ride",
-              "Completed • 06:15 PM",
-              "₹85.00",
-              Icons.electric_rickshaw_rounded,
-              Colors.green,
-            ),
-            _activityTile(
-              "Parcel Delivery",
-              "Delivered • 02:45 PM",
-              "₹120.00",
-              Icons.delivery_dining_rounded,
-              Colors.purple,
-            ),
-          ]),
-          const SizedBox(height: 30),
-          _buildActivityGroup("Oct 20", [
-            _activityTile(
-              "Luxury Cab Ride",
-              "Completed • 08:00 AM",
-              "₹250.00",
-              Icons.local_taxi_rounded,
-              Colors.orange,
-            ),
-          ]),
+          Icon(Icons.history, size: 80, color: Colors.grey[300]),
+          const SizedBox(height: 20),
+          const Text(
+            "No rides yet",
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.grey),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            "Book your first ride to see it here!",
+            style: TextStyle(color: Colors.grey),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildActivityGroup(String title, List<Widget> items) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 5, bottom: 15),
-          child: Text(
-            title,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.black54),
-          ),
-        ),
-        ...items,
-      ],
-    );
-  }
-
-  Widget _activityTile(String title, String state, String price, IconData icon, Color accent) {
+  Widget _activityTile(dynamic ride) {
+    final date = DateTime.parse(ride['createdAt']);
+    final formattedDate = DateFormat('MMM dd, hh:mm a').format(date);
+    
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(18),
@@ -88,7 +108,6 @@ class ActivityScreen extends StatelessWidget {
         boxShadow: [
           BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10, offset: const Offset(0, 4)),
         ],
-        border: Border.all(color: Colors.black.withOpacity(0.01)),
       ),
       child: Row(
         children: [
@@ -96,10 +115,10 @@ class ActivityScreen extends StatelessWidget {
             height: 50,
             width: 50,
             decoration: BoxDecoration(
-              color: accent.withOpacity(0.1), // Fixed opacity color
+              color: Colors.amber.withOpacity(0.1),
               borderRadius: BorderRadius.circular(15),
             ),
-            child: Icon(icon, color: accent, size: 26),
+            child: const Icon(Icons.directions_car, color: Colors.amber, size: 26),
           ),
           const SizedBox(width: 18),
           Expanded(
@@ -107,27 +126,22 @@ class ActivityScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  title,
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Colors.black),
+                  ride['destinationLocation']['address'],
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  state,
-                  style: const TextStyle(color: Colors.grey, fontSize: 13, fontWeight: FontWeight.w500),
+                  "$formattedDate • ${ride['status']}",
+                  style: const TextStyle(color: Colors.grey, fontSize: 13),
                 ),
               ],
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                price,
-                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Colors.black),
-              ),
-              const SizedBox(height: 4),
-              const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: Colors.grey),
-            ],
+          Text(
+            "₹${ride['fare']}",
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
           ),
         ],
       ),
