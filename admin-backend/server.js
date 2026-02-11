@@ -33,6 +33,7 @@ app.use('/api/auth', authRoutes);
 mongoose.connect(process.env.MONGODB_URI)
     .then(() => {
         console.log('Connected to MongoDB');
+        console.log('Database Name:', mongoose.connection.db.databaseName);
         app.listen(PORT, () => {
             console.log(`Server is running on port ${PORT}`);
         });

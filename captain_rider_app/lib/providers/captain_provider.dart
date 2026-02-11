@@ -38,6 +38,13 @@ class CaptainProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> updateCaptainData(Map<String, dynamic> data) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('captain', json.encode(data));
+    _captain = data;
+    notifyListeners();
+  }
+
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('captain');

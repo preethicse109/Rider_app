@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class ApiService {
-  static const String baseUrl = 'http://192.168.137.1:5000/api'; // Desktop/Emulator localhost
+  static const String baseUrl = 'http://192.168.58.248:5000/api'; // Desktop/Emulator localhost
 
   // --- Auth API ---
   static Future<dynamic> login(String email, String password) async {
@@ -97,5 +97,22 @@ class ApiService {
     }
     
     return json.decode(response.body);
+  }
+  static Future<dynamic> getCaptainProfile(String id) async {
+    final response = await http.get(Uri.parse('$baseUrl/captains/$id'));
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to load profile');
+    }
+  }
+
+  static Future<List<dynamic>> getCaptainReviews(String captainId) async {
+    final response = await http.get(Uri.parse('$baseUrl/rides/captain-reviews/$captainId'));
+    if (response.statusCode == 200) {
+      return List<dynamic>.from(json.decode(response.body));
+    } else {
+      throw Exception('Failed to load reviews');
+    }
   }
 }

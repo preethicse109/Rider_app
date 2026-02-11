@@ -1,10 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
 import '../providers/captain_provider.dart';
 import '../utils/app_colors.dart';
+import '../services/api_service.dart';
 
-class EarningsScreen extends StatelessWidget {
+class EarningsScreen extends StatefulWidget {
   const EarningsScreen({super.key});
+
+  @override
+  State<EarningsScreen> createState() => _EarningsScreenState();
+}
+
+class _EarningsScreenState extends State<EarningsScreen> {
+  List<dynamic> _reviews = [];
+  bool _isLoadingReviews = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchReviews();
+  }
+
+  Future<void> _fetchReviews() async {
+    final captain = Provider.of<CaptainProvider>(context, listen: false).captain;
+    if (captain != null) {
+      try {
+        final reviews = await ApiService.getCaptainReviews(captain['_id']);
+        setState(() {
+          _reviews = reviews;
+          _isLoadingReviews = false;
+        });
+      } catch (e) {
+        debugPrint("Failed to fetch reviews: $e");
+        setState(() => _isLoadingReviews = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -22,102 +54,136 @@ class EarningsScreen extends StatelessWidget {
       body: Consumer<CaptainProvider>(
         builder: (context, provider, child) {
           final captain = provider.captain;
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Period Selector
-                Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      _buildPeriodTab('Today', true),
-                      _buildPeriodTab('Weekly', false),
-                      _buildPeriodTab('Monthly', false),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Main Earnings Card
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppColors.primary, Color(0xFF6366F1)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(32),
-                    boxShadow: [
-                      BoxShadow(color: AppColors.primary.withOpacity(0.3), blurRadius: 20, offset: const Offset(0, 10)),
-                    ],
-                  ),
-                  child: Column(
-                    children: [
-                      const Text('Total Earnings', style: TextStyle(color: Colors.white70, fontSize: 16)),
-                      const SizedBox(height: 8),
-                      const Text('₹1,245.50', style: TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 24),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: [
-                          _buildMiniStat('Trips', '${captain?['totalTrips'] ?? '0'}'),
-                          _buildMiniStat('Hours', '8.5'),
-                          _buildMiniStat('Bonus', '₹200'),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 32),
-
-            // Earnings Chart Section
-            _buildSectionHeader('Earning Activity'),
-            const SizedBox(height: 16),
-            Container(
-              height: 200,
+          return RefreshIndicator(
+            onRefresh: _fetchReviews,
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                crossAxisAlignment: CrossAxisAlignment.end,
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildBar(0.4, 'Mon'),
-                  _buildBar(0.6, 'Tue'),
-                  _buildBar(0.8, 'Wed'),
-                  _buildBar(0.5, 'Thu'),
-                  _buildBar(0.9, 'Fri'),
-                  _buildBar(0.7, 'Sat'),
-                  _buildBar(0.3, 'Sun'),
+                  // Period Selector
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        _buildPeriodTab('Today', true),
+                        _buildPeriodTab('Weekly', false),
+                        _buildPeriodTab('Monthly', false),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+    
+                  // Main Earnings Card
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [AppColors.primary, Color(0xFF6366F1)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(32),
+                      boxShadow: [
+                        BoxShadow(color: AppColors.primary.withOpacity(0.3), blurRadius: 20, offset: const Offset(0, 10)),
+                      ],
+                    ),
+                    child: Column(
+                      children: [
+                        const Text('Total Earnings', style: TextStyle(color: Colors.white70, fontSize: 16)),
+                        const SizedBox(height: 8),
+                        const Text('₹1,245.50', style: TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 24),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            _buildMiniStat('Trips', '${captain?['totalTrips'] ?? '0'}'),
+                            _buildMiniStat('Hours', '8.5'),
+                            _buildMiniStat('Bonus', '₹200'),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+    
+                  // Earnings Chart Section
+                  _buildSectionHeader('Earning Activity'),
+                  const SizedBox(height: 16),
+                  Container(
+                    height: 200,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        _buildBar(0.4, 'Mon'),
+                        _buildBar(0.6, 'Tue'),
+                        _buildBar(0.8, 'Wed'),
+                        _buildBar(0.5, 'Thu'),
+                        _buildBar(0.9, 'Fri'),
+                        _buildBar(0.7, 'Sat'),
+                        _buildBar(0.3, 'Sun'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+    
+                  // Reviews Section
+                  _buildSectionHeader('Recent Reviews'),
+                  const SizedBox(height: 16),
+                  
+                  if (_isLoadingReviews)
+                    const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
+                  else if (_reviews.isEmpty)
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.all(32),
+                        child: Column(
+                          children: [
+                            Icon(Icons.rate_review_outlined, size: 64, color: Colors.grey[300]),
+                            const SizedBox(height: 16),
+                            const Text("No reviews yet", style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    ..._reviews.map((review) {
+                      final riderName = review['rider']?['name'] ?? 'User';
+                      final rating = (review['rating'] ?? 5.0).toDouble();
+                      final comment = review['review'] ?? '';
+                      
+                      String timeStr = 'Recently';
+                      if (review['createdAt'] != null) {
+                        try {
+                          final date = DateTime.parse(review['createdAt']);
+                          timeStr = DateFormat('dd MMM').format(date);
+                        } catch(e) {}
+                      }
+                      
+                      return _buildReviewCard(riderName, rating, comment, timeStr);
+                    }).toList(),
+                    
+                  const SizedBox(height: 40),
                 ],
               ),
             ),
-            const SizedBox(height: 32),
-
-            // Reviews Section
-            _buildSectionHeader('Recent Reviews'),
-            const SizedBox(height: 16),
-            _buildReviewCard('Arjun S.', 5.0, 'Very professional and polite driver. The car was clean.', '2 hours ago'),
-            _buildReviewCard('Priya M.', 4.0, 'Good driving skills, reaching on time.', 'Yesterday'),
-            _buildReviewCard('Rahul K.', 5.0, 'Best experience so far! Highly recommended.', '2 days ago'),
-            const SizedBox(height: 40),
-          ],
-        ),
-      );
-    },
-  ),
-);
-}
+          );
+        },
+      ),
+    );
+  }
 
   Widget _buildPeriodTab(String title, bool isActive) {
     return Expanded(
@@ -176,6 +242,7 @@ class EarningsScreen extends StatelessWidget {
 
   Widget _buildReviewCard(String name, double rating, String comment, String time) {
     return Container(
+      width: double.infinity,
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -200,8 +267,10 @@ class EarningsScreen extends StatelessWidget {
               color: index < rating ? Colors.amber : Colors.grey[300],
             )),
           ),
-          const SizedBox(height: 12),
-          Text(comment, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+          if (comment.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(comment, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+          ],
         ],
       ),
     );

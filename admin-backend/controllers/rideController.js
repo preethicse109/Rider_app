@@ -1,4 +1,5 @@
 const Ride = require('../models/Ride');
+const Captain = require('../models/Captain');
 
 exports.getAllRides = async (req, res) => {
     try {
@@ -72,10 +73,9 @@ exports.updateRideStatus = async (req, res) => {
 
         if (status) updateData.status = status;
         if (captain) updateData.captain = captain;
-        if (rating) updateData.rating = rating;
+        if (rating) updateData.rating = parseFloat(rating);
         if (review) updateData.review = review;
 
-        // Fetch current ride to check OTP if starting trip
         const ride = await Ride.findById(req.params.id);
         if (!ride) return res.status(404).json({ message: 'Ride not found' });
 
@@ -89,12 +89,52 @@ exports.updateRideStatus = async (req, res) => {
         const updatedRide = await Ride.findByIdAndUpdate(
             req.params.id,
             updateData,
-            { returnDocument: 'after' }
+            { new: true }
         ).populate('rider').populate('captain');
+
+        // Logic for totalTrips increment on completion
+        if (status === 'completed' && ride.status !== 'completed') {
+            const currentCaptainId = updatedRide.captain?._id || ride.captain;
+            if (currentCaptainId) {
+                await Captain.findByIdAndUpdate(currentCaptainId, { $inc: { totalTrips: 1 } });
+            }
+        }
+
+        // Recalculate Captain's average rating if a rating was provided
+        if (rating) {
+            const currentCaptainId = updatedRide.captain?._id || ride.captain;
+            if (currentCaptainId) {
+                const captainRides = await Ride.find({
+                    captain: currentCaptainId,
+                    rating: { $exists: true, $ne: null }
+                });
+                const ratings = captainRides.map(r => r.rating);
+                if (ratings.length > 0) {
+                    const avg = ratings.reduce((a, b) => a + b, 0) / ratings.length;
+                    await Captain.findByIdAndUpdate(currentCaptainId, { rating: Number(avg.toFixed(1)) });
+                }
+            }
+        }
 
         res.json(updatedRide);
     } catch (err) {
         res.status(400).json({ message: err.message });
+    }
+};
+
+exports.getCaptainReviews = async (req, res) => {
+    try {
+        const reviews = await Ride.find({
+            captain: req.params.captainId,
+            review: { $exists: true, $ne: "" }
+        })
+            .populate('rider', 'name profileImage')
+            .sort({ createdAt: -1 })
+            .limit(10);
+
+        res.json(reviews);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
     }
 };
 

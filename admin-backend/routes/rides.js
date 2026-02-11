@@ -6,6 +6,7 @@ router.get('/', rideController.getAllRides);
 router.post('/', rideController.createRide);
 router.get('/rider/:riderId', rideController.getRiderRides); // Specific route first
 router.get('/:id', rideController.getRideById); // Generic later
+router.get('/captain-reviews/:captainId', rideController.getCaptainReviews);
 router.patch('/:id', rideController.updateRideStatus);
 
 module.exports = router;

@@ -60,13 +60,17 @@ router.post('/rider/login', async (req, res) => {
 });
 
 router.post('/captain/login', async (req, res) => {
-    const { email, password } = req.body;
+    let { email, password } = req.body;
     try {
+        email = email.toLowerCase().trim();
         const captain = await Captain.findOne({ email });
         if (!captain) return res.status(404).json({ message: 'Captain not found' });
+
         const isMatch = await bcrypt.compare(password, captain.password);
         if (!isMatch) return res.status(400).json({ message: 'Invalid credentials' });
-        const token = jwt.sign({ id: captain._id, role: 'captain' }, process.env.JWT_SECRET, { expiresIn: '1d' });
+
+        // We allow login regardless of status so they can see their verification progress in the app
+        const token = jwt.sign({ id: captain._id, role: 'captain' }, process.env.JWT_SECRET, { expiresIn: '7d' });
         res.json({ token, user: captain });
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -74,19 +78,41 @@ router.post('/captain/login', async (req, res) => {
 });
 
 router.post('/captain/register', async (req, res) => {
-    const { name, email, phone, password, vehicleType, vehicleModel, plateNumber } = req.body;
+    let {
+        name, email, phone, password,
+        vehicleType, vehicleModel, plateNumber, vehicleColor,
+        licenseNumber, licenseImage, idProofImage, vehicleRCImage,
+        experience, bankDetails
+    } = req.body;
+
+    console.log('Incoming Captain Registration:', { email, bankDetails });
+
     try {
+        email = email.toLowerCase().trim();
         let captain = await Captain.findOne({ email });
         if (captain) return res.status(400).json({ message: 'Captain already exists' });
+
         const hashedPassword = await bcrypt.hash(password, 10);
+
         captain = new Captain({
             name, email, phone, password: hashedPassword,
-            vehicleInfo: { model: vehicleModel, plateNumber, color: 'Default', type: vehicleType }
+            licenseNumber, licenseImage, idProofImage, vehicleRCImage,
+            experience: experience || 0,
+            vehicleInfo: {
+                model: vehicleModel,
+                plateNumber,
+                color: vehicleColor || 'Default',
+                type: vehicleType
+            },
+            bankDetails: bankDetails || {}
         });
+
         await captain.save();
+
         const token = jwt.sign({ id: captain._id, role: 'captain' }, process.env.JWT_SECRET, { expiresIn: '1d' });
         res.status(201).json({ token, user: captain });
     } catch (err) {
+        console.error('Registration Error:', err);
         res.status(500).json({ message: err.message });
     }
 });

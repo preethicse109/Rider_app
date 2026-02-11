@@ -5,6 +5,7 @@ import '../utils/app_colors.dart';
 import '../providers/captain_provider.dart';
 import 'login_screen.dart';
 import 'home_screen.dart';
+import '../services/api_service.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -24,11 +25,18 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(_controller);
     _controller.forward();
 
-    Future.delayed(const Duration(seconds: 3), () {
+    Future.delayed(const Duration(seconds: 3), () async {
       if (mounted) {
         final provider = Provider.of<CaptainProvider>(context, listen: false);
         if (provider.isAuthenticated) {
-          Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const HomeScreen()));
+          // Attempt to refresh status during splash
+          try {
+            final updatedCaptain = await ApiService.getCaptainProfile(provider.captain!['_id']);
+            await provider.updateCaptainData(updatedCaptain);
+          } catch (e) {
+            debugPrint("Splash status refresh failed: $e");
+          }
+          if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const HomeScreen()));
         } else {
           Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const LoginScreen()));
         }

@@ -48,6 +48,7 @@ body {
   font-weight: 800;
   background: linear-gradient(135deg, var(--primary), var(--accent));
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
   padding-left: 1rem;
 }
@@ -71,7 +72,8 @@ body {
   cursor: pointer;
 }
 
-.nav-item:hover, .nav-item.active {
+.nav-item:hover,
+.nav-item.active {
   background: rgba(37, 99, 235, 0.1);
   color: var(--text-main);
 }
@@ -112,7 +114,7 @@ body {
 .stat-card:hover {
   transform: translateY(-5px);
   border-color: var(--primary);
-  box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
 }
 
 .stat-header {
@@ -167,9 +169,25 @@ tr:hover {
   font-weight: 500;
 }
 
-.status-active { background: rgba(16, 185, 129, 0.1); color: var(--success); }
-.status-pending { background: rgba(245, 158, 11, 0.1); color: #f59e0b; }
-.status-suspended { background: rgba(239, 68, 68, 0.1); color: var(--danger); }
+.status-active {
+  background: rgba(16, 185, 129, 0.1);
+  color: var(--success);
+}
+
+.status-pending {
+  background: rgba(245, 158, 11, 0.1);
+  color: #f59e0b;
+}
+
+.status-suspended {
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--danger);
+}
+
+.status-rejected {
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--danger);
+}
 
 /* Buttons */
 .btn {
@@ -186,12 +204,21 @@ tr:hover {
   color: white;
 }
 
-.btn-primary:hover { background: var(--primary-hover); }
+.btn-primary:hover {
+  background: var(--primary-hover);
+}
 
 /* Animations */
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .animate-fade {

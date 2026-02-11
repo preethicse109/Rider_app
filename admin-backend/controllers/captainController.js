@@ -9,6 +9,16 @@ exports.getAllCaptains = async (req, res) => {
     }
 };
 
+exports.getCaptainById = async (req, res) => {
+    try {
+        const captain = await Captain.findById(req.params.id);
+        if (!captain) return res.status(404).json({ message: 'Captain not found' });
+        res.json(captain);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+};
+
 exports.createCaptain = async (req, res) => {
     const captain = new Captain(req.body);
     try {

@@ -36,6 +36,20 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _checkLocationPermission();
+    _refreshCaptainStatus();
+  }
+
+  Future<void> _refreshCaptainStatus() async {
+    final provider = Provider.of<CaptainProvider>(context, listen: false);
+    if (provider.captain?['_id'] != null) {
+      try {
+        final updatedCaptain = await ApiService.getCaptainProfile(provider.captain!['_id']);
+        debugPrint("Refreshed Captain Status: ${updatedCaptain['status']}");
+        await provider.updateCaptainData(updatedCaptain);
+      } catch (e) {
+        debugPrint("Status refresh failed: $e");
+      }
+    }
   }
 
   @override
@@ -138,22 +152,22 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _markers.clear();
       if (isRideActive && activeRide != null) {
-        final pickup = activeRide!['pickupLocation'];
-        final dropoff = activeRide!['destinationLocation'];
+        final pickup = _getLatLng(activeRide!['pickupLocation']);
+        final dropoff = _getLatLng(activeRide!['destinationLocation']);
         
         _markers.add(
           Marker(
             markerId: const MarkerId('pickup'),
-            position: LatLng(pickup['latitude'], pickup['longitude']),
-            infoWindow: InfoWindow(title: 'Pickup: ${pickup['address']}'),
+            position: pickup,
+            infoWindow: InfoWindow(title: 'Pickup: ${activeRide!['pickupLocation']?['address'] ?? ""}'),
             icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
           ),
         );
         _markers.add(
           Marker(
             markerId: const MarkerId('dropoff'),
-            position: LatLng(dropoff['latitude'], dropoff['longitude']),
-            infoWindow: InfoWindow(title: 'Dropoff: ${dropoff['address']}'),
+            position: dropoff,
+            infoWindow: InfoWindow(title: 'Dropoff: ${activeRide!['destinationLocation']?['address'] ?? ""}'),
           ),
         );
       }
@@ -340,7 +354,77 @@ class _HomeScreenState extends State<HomeScreen> {
               child: const Icon(Icons.my_location, color: AppColors.primary),
             ),
           ),
+
+          // Verification Overlay
+          if (captain != null && captain['status'] != 'active') _buildVerificationOverlay(captain),
         ],
+      ),
+    );
+  }
+
+  Widget _buildVerificationOverlay(Map<String, dynamic> captain) {
+    final String status = captain['status']?.toString().toLowerCase() ?? 'pending';
+    bool isRejected = status == 'rejected';
+    
+    debugPrint("Overlay showing for status: $status");
+    
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.symmetric(horizontal: 40),
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: isRejected ? AppColors.error.withOpacity(0.1) : AppColors.primary.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isRejected ? Icons.error_outline : Icons.pending_actions_rounded,
+                size: 80,
+                color: isRejected ? AppColors.error : AppColors.primary,
+              ),
+            ),
+            const SizedBox(height: 32),
+            Text(
+              isRejected ? 'Account Rejected' : 'Verification Pending',
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              isRejected 
+                ? 'Your registration was rejected. Please contact support to understand the reason or re-upload documents.'
+                : 'Our team is currently reviewing your documents. This process usually takes 24-48 hours. We\'ll notify you once approved.',
+              style: const TextStyle(fontSize: 16, color: AppColors.textSecondary),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 48),
+            ElevatedButton(
+              onPressed: () => _refreshCaptainStatus(),
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                backgroundColor: AppColors.primary,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.refresh, color: Colors.white),
+                  SizedBox(width: 8),
+                  Text('Check Status', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+            TextButton(
+              onPressed: () => Provider.of<CaptainProvider>(context, listen: false).logout().then((_) => Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const LoginScreen()))),
+              child: const Text('Log Out', style: TextStyle(color: AppColors.error)),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -524,20 +608,37 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _addPolylines() {
     setState(() {
-      final pickup = activeRide!['pickupLocation'];
-      final dropoff = activeRide!['destinationLocation'];
+      final pickup = _getLatLng(activeRide!['pickupLocation']);
+      final dropoff = _getLatLng(activeRide!['destinationLocation']);
       _polylines.add(
         Polyline(
           polylineId: const PolylineId('route'),
-          points: [
-            LatLng(pickup['latitude'], pickup['longitude']),
-            LatLng(dropoff['latitude'], dropoff['longitude']),
-          ],
+          points: [pickup, dropoff],
           color: AppColors.primary,
           width: 5,
         ),
       );
     });
+  }
+
+  LatLng _getLatLng(dynamic locationData) {
+    if (locationData == null) return _initialPosition;
+    
+    // Handle GeoJSON
+    if (locationData is Map && locationData['coordinates'] is List) {
+       final coords = locationData['coordinates'];
+       return LatLng(coords[1].toDouble(), coords[0].toDouble());
+    }
+    
+    // Handle old format
+    if (locationData is Map && locationData['latitude'] != null) {
+      return LatLng(
+        (locationData['latitude'] as num).toDouble(), 
+        (locationData['longitude'] as num).toDouble()
+      );
+    }
+    
+    return _initialPosition;
   }
 
   bool _isRequestShowing = false;
