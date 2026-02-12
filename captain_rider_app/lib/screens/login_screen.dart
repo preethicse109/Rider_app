@@ -2,7 +2,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../utils/app_colors.dart';
-import 'registration_screen.dart';
+import 'role_selection_screen.dart';
+import 'complete_profile_screen.dart';
 import 'home_screen.dart';
 import '../services/api_service.dart';
 import '../providers/captain_provider.dart';
@@ -15,52 +16,62 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   bool _isLoading = false;
 
   void _handleLogin() async {
-    final email = _emailController.text.trim();
+    final phone = _phoneController.text.trim();
     final password = _passwordController.text.trim();
 
-    if (email.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill all fields')),
-      );
+    if (phone.isEmpty || password.isEmpty) {
+      _showError('Please fill all fields');
       return;
     }
 
     setState(() => _isLoading = true);
     
     try {
-      final result = await ApiService.login(email, password);
+      final result = await ApiService.login(phone, password);
       
       if (mounted) {
         if (result['token'] != null) {
+          final user = result['user'];
           final captainProvider = Provider.of<CaptainProvider>(context, listen: false);
-          await captainProvider.saveSession(result['user'], result['token']);
+          await captainProvider.saveSession(user, result['token']);
           
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => const HomeScreen()),
-          );
+          final nextScreen = (user['name'] == null || user['name'].toString().isEmpty) 
+              ? const CompleteProfileScreen() 
+              : const HomeScreen();
+
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (context) => nextScreen),
+            );
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(result['message'] ?? 'Login failed')),
-          );
+          _showError(result['message'] ?? 'Login failed');
         }
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: ${e.toString()}')),
-        );
+        _showError('Error: ${e.toString()}');
       }
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message, style: const TextStyle(color: Colors.white)),
+        backgroundColor: Colors.black87,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
   }
 
   @override
@@ -84,7 +95,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 48),
-              _buildTextField(_emailController, 'Email', Icons.email_outlined),
+              _buildTextField(_phoneController, 'Phone Number', Icons.phone_android_outlined),
               const SizedBox(height: 20),
               _buildTextField(_passwordController, 'Password', Icons.lock_outline, isPassword: true),
               const SizedBox(height: 12),
@@ -108,7 +119,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   const Text("Don't have an account? "),
                   GestureDetector(
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const RegistrationScreen())),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const RoleSelectionScreen())),
                     child: const Text('Register Now', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
                   ),
                 ],

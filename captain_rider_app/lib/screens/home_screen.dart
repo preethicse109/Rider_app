@@ -14,6 +14,8 @@ import 'documents_screen.dart';
 import 'settings_screen.dart';
 import 'help_screen.dart';
 import 'qr_code_screen.dart';
+import 'rental_management_screen.dart';
+import 'complete_profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -27,6 +29,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool isRideActive = false;
   String rideStatus = 'idle'; // idle, pickup, started, on_trip
   Map<String, dynamic>? activeRide;
+  int _selectedIndex = 0;
   
   // Timer for polling new rides
   Timer? _ridePollTimer;
@@ -179,6 +182,169 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  Widget _buildMapStack(Map<String, dynamic>? captain) {
+    return Stack(
+      children: [
+        // Google Map View
+        GoogleMap(
+          onMapCreated: _onMapCreated,
+          initialCameraPosition: CameraPosition(
+            target: _initialPosition,
+            zoom: 14.0,
+          ),
+          markers: _markers,
+          polylines: _polylines,
+          myLocationEnabled: true,
+          myLocationButtonEnabled: false,
+          zoomControlsEnabled: false,
+          mapType: MapType.normal,
+        ),
+
+        // Online/Offline Status Indicator
+        Positioned(
+          top: 100,
+          left: 0,
+          right: 0,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              decoration: BoxDecoration(
+                color: isRideActive ? AppColors.primary : (isOnline ? AppColors.online : AppColors.error),
+                borderRadius: BorderRadius.circular(30),
+                boxShadow: [
+                  BoxShadow(
+                    color: (isRideActive ? AppColors.primary : (isOnline ? AppColors.online : AppColors.error)).withOpacity(0.4),
+                    blurRadius: 15,
+                    offset: const Offset(0, 5),
+                  )
+                ],
+              ),
+              child: Text(
+                isRideActive 
+                  ? (rideStatus == 'pickup' ? "GOING TO PICKUP" : "RIDE IN PROGRESS")
+                  : (isOnline ? "YOU'RE ONLINE" : "YOU'RE OFFLINE"),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.2,
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        // Bottom Controls
+        Positioned(
+          bottom: 30,
+          left: 20,
+          right: 20,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!isRideActive) ...[
+                // Earnings Summary Card (Luxurious Glassy Look)
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.08),
+                        blurRadius: 40,
+                        offset: const Offset(0, 10),
+                      )
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _buildStatColumn('EARNINGS', '₹${(captain?['totalEarnings'] ?? 0).toStringAsFixed(2)}'),
+                      _buildDivider(),
+                      _buildStatColumn('TRIPS', '${captain?['totalTrips'] ?? '0'}'),
+                      _buildDivider(),
+                      _buildStatColumn('RATING', '${captain?['rating'] ?? '5.0'}★'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                // Toggle Button
+                _buildToggleButton(),
+                const SizedBox(height: 12),
+                Text(
+                  isOnline ? 'Go Offline' : 'Go Online',
+                  style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary, letterSpacing: 1),
+                ),
+              ] else ...[
+                _buildActiveRideCard(),
+              ],
+            ],
+          ),
+        ),
+        
+        // Current Location Button
+        Positioned(
+          right: 20,
+          bottom: isRideActive ? 280 : 250,
+          child: FloatingActionButton(
+            mini: true,
+            backgroundColor: Colors.white,
+            elevation: 4,
+            onPressed: () {
+              mapController.animateCamera(CameraUpdate.newLatLng(_initialPosition));
+            },
+            child: const Icon(Icons.my_location, color: AppColors.primary),
+          ),
+        ),
+
+        // Verification Overlay
+        if (captain != null && captain['status'] != 'active') _buildVerificationOverlay(captain),
+      ],
+    );
+  }
+
+  Widget _buildDivider() {
+    return Container(height: 40, width: 1, color: Colors.grey[200]);
+  }
+
+  Widget _buildToggleButton() {
+    return GestureDetector(
+      onTap: () {
+        setState(() => isOnline = !isOnline);
+        _updateStatusInBackend(isOnline);
+        isOnline ? _startPolling() : _stopPolling();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        height: 84,
+        width: 84,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: isOnline 
+              ? [const Color(0xFFFF5F6D), const Color(0xFFFFC371)]
+              : [const Color(0xFF11998E), const Color(0xFF38EF7D)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: (isOnline ? Colors.red : Colors.green).withOpacity(0.4),
+              blurRadius: 20,
+              offset: const Offset(0, 10),
+            )
+          ],
+        ),
+        child: Icon(
+          isOnline ? Icons.power_settings_new : Icons.play_arrow_rounded,
+          color: Colors.white,
+          size: 44,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final captain = Provider.of<CaptainProvider>(context).captain;
@@ -213,158 +379,55 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       drawer: _buildDrawer(context, captain),
-      body: Stack(
-        children: [
-          // Google Map View
-          GoogleMap(
-            onMapCreated: _onMapCreated,
-            initialCameraPosition: CameraPosition(
-              target: _initialPosition,
-              zoom: 14.0,
-            ),
-            markers: _markers,
-            polylines: _polylines,
-            myLocationEnabled: true,
-            myLocationButtonEnabled: false,
-            zoomControlsEnabled: false,
-            mapType: MapType.normal,
-          ),
-
-          // Online/Offline/Ride Status Indicator
-          Positioned(
-            top: 100,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                decoration: BoxDecoration(
-                  color: isRideActive ? AppColors.primary : (isOnline ? AppColors.online : AppColors.error),
-                  borderRadius: BorderRadius.circular(30),
-                  boxShadow: [
-                    BoxShadow(
-                      color: (isRideActive ? AppColors.primary : (isOnline ? AppColors.online : AppColors.error)).withOpacity(0.4),
-                      blurRadius: 15,
-                      offset: const Offset(0, 5),
-                    )
-                  ],
-                ),
-                child: Text(
-                  isRideActive 
-                    ? (rideStatus == 'pickup' ? "GOING TO PICKUP" : "RIDE IN PROGRESS")
-                    : (isOnline ? "YOU'RE ONLINE" : "YOU'RE OFFLINE"),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // Bottom Controls
-          Positioned(
-            bottom: 30,
-            left: 20,
-            right: 20,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (!isRideActive) ...[
-                  // Earnings Summary Card
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.1),
-                          blurRadius: 20,
-                          offset: const Offset(0, -5),
-                        )
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        _buildStatColumn('EARNINGS', '₹${(captain?['totalEarnings'] ?? 0).toStringAsFixed(2)}'),
-                        const SizedBox(height: 40, child: VerticalDivider()),
-                        _buildStatColumn('TRIPS', '${captain?['totalTrips'] ?? '0'}'),
-                        const SizedBox(height: 40, child: VerticalDivider()),
-                        _buildStatColumn('RATING', '${captain?['rating'] ?? '5.0'}★'),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  // Toggle Button
-                  GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        isOnline = !isOnline;
-                      });
-                      _updateStatusInBackend(isOnline);
-                      if (isOnline) {
-                        _startPolling();
-                      } else {
-                        _stopPolling();
-                      }
-                    },
-                    child: Container(
-                      height: 80,
-                      width: 80,
-                      decoration: BoxDecoration(
-                        color: isOnline ? AppColors.error : AppColors.online,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: (isOnline ? AppColors.error : AppColors.online).withOpacity(0.4),
-                            blurRadius: 20,
-                            spreadRadius: 2,
-                          )
-                        ],
-                      ),
-                      child: Icon(
-                        isOnline ? Icons.power_settings_new : Icons.play_arrow_rounded,
-                        color: Colors.white,
-                        size: 40,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    isOnline ? 'Go Offline' : 'Go Online',
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                  ),
-                ] else ...[
-                  // Active Ride Card
-                  _buildActiveRideCard(),
-                ],
-              ],
-            ),
-          ),
-          
-          // Current Location Button
-          Positioned(
-            right: 20,
-            bottom: isRideActive ? 280 : 250,
-            child: FloatingActionButton(
-              mini: true,
-              backgroundColor: Colors.white,
-              onPressed: () {
-                mapController.animateCamera(CameraUpdate.newLatLng(_initialPosition));
-              },
-              child: const Icon(Icons.my_location, color: AppColors.primary),
-            ),
-          ),
-
-          // Verification Overlay
-          if (captain != null && captain['status'] != 'active') _buildVerificationOverlay(captain),
-        ],
-      ),
+      body: _buildBody(captain),
+      bottomNavigationBar: _buildBottomNav(captain),
     );
+  }
+
+  Widget _buildBody(Map<String, dynamic>? captain) {
+    bool hasDriverRole = _hasRole(captain, ['acting_driver', 'acting_driver_self_vehicle']);
+    bool hasRentalRole = _hasRole(captain, ['rental_only']);
+
+    if (hasDriverRole && hasRentalRole) {
+      return _selectedIndex == 0 ? _buildMapStack(captain) : const RentalManagementScreen();
+    } else if (hasRentalRole && !hasDriverRole) {
+      return const RentalManagementScreen();
+    }
+    return _buildMapStack(captain);
+  }
+
+  bool _hasRole(Map<String, dynamic>? captain, List<String> types) {
+    if (captain == null || captain['captainTypes'] == null) return false;
+    final List<String> userTypes = List<String>.from(captain['captainTypes']);
+    return userTypes.any((t) => types.contains(t));
+  }
+
+  Widget? _buildBottomNav(Map<String, dynamic>? captain) {
+    bool hasDriverRole = _hasRole(captain, ['acting_driver', 'acting_driver_self_vehicle']);
+    bool hasRentalRole = _hasRole(captain, ['rental_only']);
+
+    if (hasDriverRole && hasRentalRole) {
+      return Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))],
+        ),
+        child: BottomNavigationBar(
+          currentIndex: _selectedIndex,
+          onTap: (index) => setState(() => _selectedIndex = index),
+          selectedItemColor: AppColors.primary,
+          unselectedItemColor: Colors.grey,
+          backgroundColor: Colors.white,
+          elevation: 0,
+          type: BottomNavigationBarType.fixed,
+          items: const [
+            BottomNavigationBarItem(icon: Icon(Icons.drive_eta), label: 'Drive'),
+            BottomNavigationBarItem(icon: Icon(Icons.car_rental), label: 'Rentals'),
+          ],
+        ),
+      );
+    }
+    return null;
   }
 
   Widget _buildVerificationOverlay(Map<String, dynamic> captain) {
@@ -373,6 +436,9 @@ class _HomeScreenState extends State<HomeScreen> {
     
     debugPrint("Overlay showing for status: $status");
     
+    final bool isDriver = _hasRole(captain, ['acting_driver', 'acting_driver_self_vehicle']);
+    final bool isProfileIncomplete = isDriver && (captain['licenseNumber'] == null || captain['licenseNumber'].toString().isEmpty);
+
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.symmetric(horizontal: 40),
@@ -394,7 +460,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 32),
             Text(
-              isRejected ? 'Account Rejected' : 'Verification Pending',
+              isRejected ? 'Account Rejected' : (isProfileIncomplete ? 'Registration Incomplete' : 'Verification Pending'),
               style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
               textAlign: TextAlign.center,
             ),
@@ -402,24 +468,32 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(
               isRejected 
                 ? 'Your registration was rejected. Please contact support to understand the reason or re-upload documents.'
-                : 'Our team is currently reviewing your documents. This process usually takes 24-48 hours. We\'ll notify you once approved.',
+                : (isProfileIncomplete 
+                    ? 'Please complete your profile registration to start receiving ride requests.' 
+                    : 'Our team is currently reviewing your documents. This process usually takes 24-48 hours. We\'ll notify you once approved.'),
               style: const TextStyle(fontSize: 16, color: AppColors.textSecondary),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 48),
             ElevatedButton(
-              onPressed: () => _refreshCaptainStatus(),
+              onPressed: () {
+                if (isProfileIncomplete) {
+                  Navigator.push(context, MaterialPageRoute(builder: (context) =>  CompleteProfileScreen()));
+                } else {
+                  _refreshCaptainStatus();
+                }
+              },
               style: ElevatedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
                 backgroundColor: AppColors.primary,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.refresh, color: Colors.white),
-                  SizedBox(width: 8),
-                  Text('Check Status', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                   Icon(isProfileIncomplete ? Icons.edit_note : Icons.refresh, color: Colors.white),
+                   const SizedBox(width: 8),
+                   Text(isProfileIncomplete ? 'Complete Registration' : 'Check Status', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                 ],
               ),
             ),

@@ -1,41 +1,75 @@
 const mongoose = require('mongoose');
 
 const captainSchema = new mongoose.Schema({
-    name: { type: String, required: true },
-    email: { type: String, required: true, unique: true },
-    phone: { type: String, required: true },
-    password: { type: String, required: true },
+    name: { type: String, default: '' },
+    email: { type: String, unique: true, sparse: true },
+    phone: { type: String, required: true, unique: true },
+    password: { type: String },
+    captainTypes: [{
+        type: String,
+        enum: ['acting_driver', 'rental_only', 'acting_driver_self_vehicle']
+    }],
     profileImage: { type: String },
+    dob: { type: Date },
+    gender: { type: String, enum: ['male', 'female', 'other'] },
+    bloodGroup: { type: String },
+
+    address: {
+        current: { type: String },
+        permanent: { type: String }
+    },
+
+    emergencyContact: {
+        name: { type: String },
+        phone: { type: String },
+        relationship: { type: String }
+    },
+
     licenseNumber: { type: String },
     licenseImage: { type: String },
     idProofImage: { type: String },
-    vehicleRCImage: { type: String },
-    experience: { type: Number, default: 0 },
-    vehicleInfo: {
+    panCardImage: { type: String },
+
+    references: [{
+        name: { type: String },
+        phone: { type: String },
+        address: { type: String }
+    }],
+
+    vehicles: [{
         model: { type: String },
         plateNumber: { type: String },
         color: { type: String },
         type: { type: String },
-    },
+        rcImage: { type: String },
+        insuranceImage: { type: String },
+        permitImage: { type: String },
+        fitnessImage: { type: String },
+        vehicleFrontImage: { type: String },
+        status: { type: String, enum: ['available', 'busy', 'rented'], default: 'available' },
+        isPrimary: { type: Boolean, default: false }
+    }],
+
     bankDetails: {
         accountHolderName: { type: String },
         accountNumber: { type: String },
         ifscCode: { type: String },
         bankName: { type: String },
-        upiId: { type: String }
+        upiId: { type: String },
+        passbookImage: { type: String }
     },
+
     location: {
         type: { type: String, enum: ['Point'], default: 'Point' },
-        coordinates: { type: [Number], default: [0, 0] } // [longitude, latitude]
+        coordinates: { type: [Number], default: [0, 0] }
     },
     lastLocationUpdate: { type: Date },
     rating: { type: Number, default: 5.0 },
     totalTrips: { type: Number, default: 0 },
     totalEarnings: { type: Number, default: 0.0 },
-    walletBalance: { type: Number, default: 50.0 }, // Prepaid balance for commissions
+    walletBalance: { type: Number, default: 50.0 },
     numberOfReviews: { type: Number, default: 0 },
 
-    // Phase 2: Driver Management
     availability: {
         type: String,
         enum: ['available', 'busy', 'offline'],

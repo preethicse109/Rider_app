@@ -32,8 +32,14 @@ class DocumentsScreen extends StatelessWidget {
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
-            _buildDocCard('Driving License', captain?['licenseNumber'] ?? 'Not uploaded', true),
-            _buildDocCard('Vehicle Registration (RC)', captain?['plateNumber'] ?? 'Not uploaded', true),
+            _buildDocCard('Driving License', captain?['licenseNumber'] ?? 'Not uploaded', captain?['licenseNumber'] != null),
+            _buildDocCard(
+              'Vehicle Registration (RC)', 
+              (captain?['vehicles'] != null && captain?['vehicles'].isNotEmpty) 
+                ? (captain?['vehicles'][0]['plateNumber'] ?? 'Details uploaded') 
+                : 'Not uploaded', 
+              captain?['vehicles'] != null && captain?['vehicles'].isNotEmpty
+            ),
             _buildDocCard('Account Status', captain?['status']?.toUpperCase() ?? 'PENDING', captain?['status'] == 'active'),
             
             const SizedBox(height: 32),

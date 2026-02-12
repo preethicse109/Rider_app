@@ -1,4 +1,5 @@
 const Captain = require('../models/Captain');
+const bcrypt = require('bcryptjs');
 
 exports.getAllCaptains = async (req, res) => {
     try {
@@ -31,9 +32,33 @@ exports.createCaptain = async (req, res) => {
 
 exports.updateCaptain = async (req, res) => {
     try {
-        const updatedCaptain = await Captain.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
+        const updateData = { ...req.body };
+
+        // Hash password if it's being updated/set
+        if (updateData.password && updateData.password.trim() !== '') {
+            const salt = await bcrypt.genSalt(10);
+            updateData.password = await bcrypt.hash(updateData.password, salt);
+        } else {
+            delete updateData.password;
+        }
+
+        // Prevent overwriting with null/empty values if not intended
+        Object.keys(updateData).forEach(key => {
+            if (updateData[key] === null || updateData[key] === '') {
+                delete updateData[key];
+            }
+        });
+
+        const updatedCaptain = await Captain.findByIdAndUpdate(
+            req.params.id,
+            updateData,
+            { new: true, runValidators: true }
+        );
+
+        if (!updatedCaptain) return res.status(404).json({ message: 'Captain not found' });
         res.json(updatedCaptain);
     } catch (err) {
+        console.error('Update Captain error:', err);
         res.status(400).json({ message: err.message });
     }
 };
@@ -139,11 +164,11 @@ exports.getNearbyDrivers = async (req, res) => {
 
         // Filter by vehicle type if specified
         if (vehicleType) {
-            query['vehicleInfo.type'] = vehicleType;
+            query['vehicles.type'] = vehicleType;
         }
 
         const drivers = await Captain.find(query)
-            .select('name phone profileImage location vehicleInfo rating totalTrips specializations')
+            .select('name phone profileImage location vehicles rating totalTrips specializations')
             .limit(20);
 
         res.json({
@@ -174,6 +199,57 @@ function calculateDistance(lat1, lon1, lat2, lon2) {
     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     return (R * c).toFixed(2); // Distance in km
 }
+
+// Phase 2: Recharge Captain Wallet (Admin Only)
+exports.rechargeWallet = async (req, res) => {
+    try {
+        const { amount } = req.body;
+        if (!amount || isNaN(amount)) {
+            return res.status(400).json({ message: 'Valid amount required' });
+        }
+
+        const captain = await Captain.findByIdAndUpdate(
+            req.params.id,
+            { $inc: { walletBalance: parseFloat(amount) } },
+            { new: true }
+        );
+
+        if (!captain) return res.status(404).json({ message: 'Captain not found' });
+        res.json({ message: 'Wallet recharged', walletBalance: captain.walletBalance });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+};
+
+// Phase 2: Get Global Dashboard Stats for Admin
+exports.getAdminStats = async (req, res) => {
+    try {
+        const totalCaptains = await Captain.countDocuments();
+        const activeCaptains = await Captain.countDocuments({ status: 'active' });
+        const pendingCaptains = await Captain.countDocuments({ status: 'pending' });
+
+        // Sum of all wallet balances (Company's future revenue potential or liability check)
+        const captains = await Captain.find({}, 'walletBalance totalEarnings totalTrips');
+        const totalWalletBalance = captains.reduce((sum, c) => sum + (c.walletBalance || 0), 0);
+        const totalCompanyEarnings = captains.reduce((sum, c) => sum + ((c.totalEarnings || 0) * 0.1), 0);
+        const totalPlatformTrips = captains.reduce((sum, c) => sum + (c.totalTrips || 0), 0);
+
+        res.json({
+            captains: {
+                total: totalCaptains,
+                active: activeCaptains,
+                pending: pendingCaptains
+            },
+            stats: {
+                totalPlatformTrips,
+                totalCompanyEarnings: Number(totalCompanyEarnings.toFixed(2)),
+                totalWalletBalance: Number(totalWalletBalance.toFixed(2))
+            }
+        });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+};
 
 function toRad(degrees) {
     return degrees * (Math.PI / 180);

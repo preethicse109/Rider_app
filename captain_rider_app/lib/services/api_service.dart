@@ -1,15 +1,16 @@
 import 'dart:convert';
+import 'dart:async';
 import 'package:http/http.dart' as http;
 
 class ApiService {
   static const String baseUrl = 'http://192.168.58.248:5000/api'; // Desktop/Emulator localhost
 
   // --- Auth API ---
-  static Future<dynamic> login(String email, String password) async {
+  static Future<dynamic> login(String phone, String password) async {
     final response = await http.post(
       Uri.parse('$baseUrl/auth/captain/login'),
       headers: {'Content-Type': 'application/json'},
-      body: json.encode({'email': email, 'password': password}),
+      body: json.encode({'phone': phone, 'password': password}),
     );
     return json.decode(response.body);
   }
@@ -28,6 +29,23 @@ class ApiService {
       Uri.parse('$baseUrl/auth/captain/phone-login'),
       headers: {'Content-Type': 'application/json'},
       body: json.encode({'phone': phone}),
+    );
+    return json.decode(response.body);
+  }
+
+  static Future<dynamic> verifyOtp(String phone, String otp, {List<String>? captainTypes}) async {
+    final Map<String, dynamic> data = {
+      'phone': phone,
+      'otp': otp,
+    };
+    if (captainTypes != null) {
+      data['captainTypes'] = captainTypes;
+    }
+    
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/captain/verify-otp'),
+      headers: {'Content-Type': 'application/json'},
+      body: json.encode(data),
     );
     return json.decode(response.body);
   }
@@ -52,12 +70,36 @@ class ApiService {
   }
 
   static Future<dynamic> updateCaptainStatus(String id, Map<String, dynamic> data) async {
-    final response = await http.patch(
-      Uri.parse('$baseUrl/captains/$id'),
-      headers: {'Content-Type': 'application/json'},
-      body: json.encode(data),
-    );
-    return json.decode(response.body);
+    try {
+      print("PATCH Request to: $baseUrl/captains/$id");
+      final response = await http.patch(
+        Uri.parse('$baseUrl/captains/$id'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode(data),
+      ).timeout(const Duration(seconds: 45));
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return json.decode(response.body);
+      } else {
+        // Handle non-JSON error pages (like 413 or 500 HTML)
+        String errorMessage = 'Status ${response.statusCode}';
+        try {
+          final errorData = json.decode(response.body);
+          errorMessage = errorData['message'] ?? errorMessage;
+        } catch (_) {
+          // If body is not JSON, it might be an HTML error page
+          if (response.statusCode == 413) {
+            errorMessage = "Image files are too large. Please try smaller photos.";
+          } else {
+            errorMessage = "Server Error (${response.statusCode}). Please check backend logs.";
+          }
+        }
+        throw Exception(errorMessage);
+      }
+    } catch (e) {
+      if (e is TimeoutException) throw Exception('Request timed out. Images might be too large.');
+      throw Exception('Network Error: $e');
+    }
   }
 
   static Future<dynamic> acceptRide(String rideId, String captainId) async {

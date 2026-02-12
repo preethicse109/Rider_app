@@ -104,4 +104,28 @@ class ApiService {
     );
     return json.decode(response.body);
   }
+
+  // --- Search Nearby Captains ---
+  static Future<dynamic> getNearbyCaptains({
+    required double latitude,
+    required double longitude,
+    double radius = 5000,
+    String? vehicleType,
+    String? serviceType,
+  }) async {
+    String url = '$baseUrl/captains/nearby/search?latitude=$latitude&longitude=$longitude&radius=$radius';
+    if (vehicleType != null && vehicleType.isNotEmpty) {
+      url += '&vehicleType=$vehicleType';
+    }
+    if (serviceType != null && serviceType.isNotEmpty) {
+      url += '&serviceType=$serviceType';
+    }
+    
+    final response = await http.get(Uri.parse(url));
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to load nearby captains');
+    }
+  }
 }

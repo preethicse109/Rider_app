@@ -57,19 +57,19 @@ const Dashboard = () => {
     const fetchStats = async () => {
         setLoading(true);
         try {
-            const [ridersRes, captainsRes, ridesRes] = await Promise.all([
+            const [ridersRes, adminStatsRes] = await Promise.all([
                 axios.get('http://localhost:5000/api/riders'),
-                axios.get('http://localhost:5000/api/captains'),
-                axios.get('http://localhost:5000/api/rides')
+                axios.get('http://localhost:5000/api/captains/admin/stats')
             ]);
 
-            const totalRevenue = ridesRes.data.reduce((acc, ride) => acc + (ride.fare || 0), 0);
+            const { captains, stats: businessStats } = adminStatsRes.data;
 
             setStats({
                 riders: ridersRes.data.length,
-                captains: captainsRes.data.length,
-                rides: ridesRes.data.length,
-                revenue: totalRevenue
+                captains: captains.active,
+                pendingCaptains: captains.pending,
+                rides: businessStats.totalPlatformTrips,
+                revenue: businessStats.totalCompanyEarnings
             });
         } catch (err) {
             console.error('Error fetching dashboard stats:', err);
@@ -99,8 +99,8 @@ const Dashboard = () => {
             <div className="stats-grid">
                 <StatCard title="Total Riders" value={stats.riders.toLocaleString()} icon={Users} trend={12} />
                 <StatCard title="Active Captains" value={stats.captains.toLocaleString()} icon={Car} trend={5} />
-                <StatCard title="Total Rides" value={stats.rides.toLocaleString()} icon={MapPin} trend={18} />
-                <StatCard title="Revenue" value={`₹${stats.revenue.toLocaleString()}`} icon={DollarSign} trend={8} />
+                <StatCard title="Pending Approvals" value={stats.pendingCaptains || 0} icon={Users} trend={0} />
+                <StatCard title="Platform Revenue" value={`₹${stats.revenue.toLocaleString()}`} icon={DollarSign} trend={8} />
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '1.5rem', marginBottom: '2rem' }}>

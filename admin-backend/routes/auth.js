@@ -60,10 +60,9 @@ router.post('/rider/login', async (req, res) => {
 });
 
 router.post('/captain/login', async (req, res) => {
-    let { email, password } = req.body;
+    let { phone, password } = req.body;
     try {
-        email = email.toLowerCase().trim();
-        const captain = await Captain.findOne({ email });
+        const captain = await Captain.findOne({ phone });
         if (!captain) return res.status(404).json({ message: 'Captain not found' });
 
         const isMatch = await bcrypt.compare(password, captain.password);
@@ -120,10 +119,47 @@ router.post('/captain/register', async (req, res) => {
 router.post('/captain/phone-login', async (req, res) => {
     const { phone } = req.body;
     try {
-        const captain = await Captain.findOne({ phone });
-        if (!captain) return res.status(404).json({ message: 'Captain not found' });
-        res.json({ message: 'OTP sent successfully', phone });
+        // Simulating OTP sending
+        res.json({ message: 'OTP sent to ' + phone, phone });
     } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+router.post('/captain/verify-otp', async (req, res) => {
+    const { phone, otp, captainTypes } = req.body;
+    console.log('Verify OTP Request:', { phone, otp, captainTypes });
+    try {
+        // Demo OTP: 123456
+        if (otp !== '123456') {
+            console.log('Invalid OTP provided:', otp);
+            return res.status(400).json({ message: 'Invalid OTP' });
+        }
+
+        let captain = await Captain.findOne({ phone });
+        console.log('Captain search result:', captain ? 'Found' : 'Not Found');
+
+        if (!captain) {
+            if (!captainTypes || !Array.isArray(captainTypes) || captainTypes.length === 0) {
+                console.log('Registration failed: Missing captainTypes');
+                return res.status(400).json({ message: 'At least one Captain type is required for registration' });
+            }
+            // Registration flow
+            console.log('Registering new captain with types:', captainTypes);
+            captain = new Captain({
+                phone,
+                captainTypes,
+                name: 'Captain ' + phone.slice(-4),
+                status: 'pending' // Default status
+            });
+            await captain.save();
+            console.log('New captain saved successfully');
+        }
+
+        const token = jwt.sign({ id: captain._id, role: 'captain' }, process.env.JWT_SECRET, { expiresIn: '7d' });
+        res.json({ token, user: captain });
+    } catch (err) {
+        console.error('Verify OTP Error:', err);
         res.status(500).json({ message: err.message });
     }
 });

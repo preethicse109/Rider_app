@@ -30,7 +30,9 @@ class CaptainProvider with ChangeNotifier {
 
   Future<void> saveSession(Map<String, dynamic> captain, String token) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('captain', json.encode(captain));
+    // Strip large base64 images to prevent SharedPreferences size issues (TransactionTooLargeException)
+    final Map<String, dynamic> cleanCaptain = _stripImages(captain);
+    await prefs.setString('captain', json.encode(cleanCaptain));
     await prefs.setString('token', token);
     
     _captain = captain;
@@ -40,9 +42,28 @@ class CaptainProvider with ChangeNotifier {
 
   Future<void> updateCaptainData(Map<String, dynamic> data) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('captain', json.encode(data));
+    final Map<String, dynamic> cleanCaptain = _stripImages(data);
+    await prefs.setString('captain', json.encode(cleanCaptain));
     _captain = data;
     notifyListeners();
+  }
+
+  Map<String, dynamic> _stripImages(Map<String, dynamic> data) {
+    final Map<String, dynamic> clone = Map<String, dynamic>.from(data);
+    
+    // Helper to check if string is a large base64
+    bool isBase64(dynamic v) => v is String && v.startsWith('data:image');
+
+    clone.forEach((key, value) {
+      if (isBase64(value)) {
+        clone[key] = "[IMAGE]"; // Placeholder
+      } else if (value is Map<String, dynamic>) {
+        clone[key] = _stripImages(value);
+      } else if (value is List) {
+         clone[key] = value.map((e) => e is Map<String, dynamic> ? _stripImages(e) : e).toList();
+      }
+    });
+    return clone;
   }
 
   Future<void> logout() async {

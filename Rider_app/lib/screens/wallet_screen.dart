@@ -1,57 +1,111 @@
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/wallet_provider.dart';
+import 'scan_pay_screen.dart';
 
-class WalletScreen extends StatelessWidget {
+class WalletScreen extends StatefulWidget {
   const WalletScreen({super.key});
 
   @override
+  State<WalletScreen> createState() => _WalletScreenState();
+}
+
+class _WalletScreenState extends State<WalletScreen> {
+  @override
   Widget build(BuildContext context) {
+    // Watch the WalletProvider for dynamic updates
+    final wallet = Provider.of<WalletProvider>(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text("Wallet"),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.black, size: 20),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: const Text(
+          "My Wallet",
+          style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 18),
+        ),
         actions: [
-          IconButton(onPressed: () {}, icon: const Icon(Icons.history_rounded)),
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(Icons.history_rounded, color: Colors.black, size: 22),
+          ),
         ],
       ),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         child: Padding(
-          padding: const EdgeInsets.all(25.0),
+          padding: const EdgeInsets.symmetric(horizontal: 20.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Total Balance Card
-              _buildBalanceCard(),
+              const SizedBox(height: 10),
+              // 1. Total Balance Card (Uses balance from Provider)
+              _buildCompactBalanceCard(wallet),
 
-              const SizedBox(height: 35),
+              const SizedBox(height: 24),
 
               // 2. Quick Actions
-              _buildActionGrid(),
+              _buildProfessionalActionGrid(),
 
-              const SizedBox(height: 35),
+              const SizedBox(height: 32),
 
               // 3. Payment Methods
-              const Text("PAYMENT METHODS", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1.0)),
-              const SizedBox(height: 20),
-              _paymentMethodItem(Icons.credit_card_rounded, "•••• 4242", "Expires 12/26", Colors.blue),
-              _paymentMethodItem(Icons.account_balance_rounded, "HDFC Bank", "Linked UPI", Colors.deepPurple),
-              _paymentMethodItem(Icons.add_rounded, "Add New Method", "Credit, Debit or UPI", Colors.grey),
-
-              const SizedBox(height: 35),
-
-              // 4. Recent Transactions
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text("RECENT ACTIVITY", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1.0)),
-                  TextButton(onPressed: () {}, child: const Text("See All", style: TextStyle(color: Color(0xFFFFB300), fontWeight: FontWeight.bold))),
+                  const Text(
+                    "PAYMENT METHODS",
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 0.5),
+                  ),
+                  GestureDetector(
+                    onTap: () {},
+                    child: const Text(
+                      "+ Add New",
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.amber),
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 10),
-              _transactionItem("Ride Payment", "Feb 08, 10:30 AM", "-₹150.00", Colors.redAccent),
-              _transactionItem("Wallet Top-up", "Feb 07, 04:15 PM", "+₹500.00", Colors.green),
-              _transactionItem("Referral Bonus", "Feb 05, 09:00 AM", "+₹50.00", Colors.green),
+              const SizedBox(height: 16),
+              _paymentMethodItem(Icons.credit_card_rounded, "•••• 4242", "Visa Card", Colors.black),
+              _paymentMethodItem(Icons.account_balance_wallet_rounded, "UPI ID", "linked_user@upi", Colors.black),
+
+              const SizedBox(height: 32),
+
+              // 4. Recent Transactions (Uses transactions from Provider)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    "RECENT TRANSACTIONS",
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 0.5),
+                  ),
+                  TextButton(
+                    onPressed: () {},
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero),
+                    child: const Text("See All", style: TextStyle(color: Colors.black, fontWeight: FontWeight.w800, fontSize: 12)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              // Dynamic list of transactions
+              if (wallet.transactions.isEmpty)
+                const Center(child: Padding(padding: EdgeInsets.all(20), child: Text("No transactions yet", style: TextStyle(color: Colors.grey))))
+              else
+                ...wallet.transactions.map((tx) => _transactionItem(
+                      tx['title'],
+                      tx['date'],
+                      "${tx['amount'] >= 0 ? '+' : ''}₹${tx['amount'].abs().toStringAsFixed(2)}",
+                      tx['amount'] >= 0 ? Colors.green : Colors.black,
+                    )),
+              const SizedBox(height: 30),
             ],
           ),
         ),
@@ -59,42 +113,51 @@ class WalletScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildBalanceCard() {
+  Widget _buildCompactBalanceCard(WalletProvider wallet) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(30),
+      padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF212529), Color(0xFF000000)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(30),
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(24),
         boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.3), blurRadius: 20, offset: const Offset(0, 10)),
+          BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 15, offset: const Offset(0, 8)),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text("Available Balance", style: TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w500)),
-              Image.network("https://upload.wikimedia.org/wikipedia/commons/thumb/2/2a/Mastercard-logo.svg/1280px-Mastercard-logo.svg.png", height: 20, errorBuilder: (c, e, s) => const Icon(Icons.credit_card, color: Colors.white54)),
-            ],
-          ),
-          const SizedBox(height: 10),
           const Text(
-            "₹1,250.00",
-            style: TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w900),
+            "Total Balance",
+            style: TextStyle(color: Colors.white60, fontSize: 13, fontWeight: FontWeight.w600),
           ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 8),
+          Text(
+            "₹${wallet.balance.toStringAsFixed(2)}",
+            style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -0.5),
+          ),
+          const SizedBox(height: 24),
           Row(
             children: [
-              _balanceButton(Icons.add_box_rounded, "Top Up", Colors.white24),
-              const SizedBox(width: 15),
-              _balanceButton(Icons.send_rounded, "Transfer", Colors.white10),
+              Expanded(
+                child: _balanceButton(
+                  Icons.add_rounded,
+                  "Add Money",
+                  Colors.amber,
+                  Colors.black,
+                  () => wallet.addMoney(100.0), // Adds ₹100 dynamically
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _balanceButton(
+                  Icons.arrow_outward_rounded,
+                  "Transfer",
+                  Colors.white.withOpacity(0.15),
+                  Colors.white,
+                  () {},
+                ),
+              ),
             ],
           ),
         ],
@@ -102,106 +165,142 @@ class WalletScreen extends StatelessWidget {
     );
   }
 
-  Widget _balanceButton(IconData icon, String label, Color bg) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(15)),
-      child: Row(
-        children: [
-          Icon(icon, color: Colors.white, size: 16),
-          const SizedBox(width: 8),
-          Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-        ],
+  Widget _balanceButton(IconData icon, String label, Color bg, Color textColor, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: textColor, size: 16),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(color: textColor, fontWeight: FontWeight.w900, fontSize: 13),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildActionGrid() {
+  Widget _buildProfessionalActionGrid() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        _actionItem(Icons.qr_code_scanner_rounded, "Pay", Colors.orange),
-        _actionItem(Icons.card_giftcard_rounded, "Rewards", Colors.purple),
-        _actionItem(Icons.percent_rounded, "Offers", Colors.red),
-        _actionItem(Icons.help_center_rounded, "Help", Colors.blue),
+        _actionItemCompact(Icons.qr_code_scanner_rounded, "Scan Pay", Colors.black, () {
+          Navigator.push(context, MaterialPageRoute(builder: (context) => const ScanPayScreen()));
+        }),
+        _actionItemCompact(Icons.card_giftcard_rounded, "Rewards", Colors.black, () {}),
+        _actionItemCompact(Icons.local_offer_rounded, "Offers", Colors.black, () {}),
+        _actionItemCompact(Icons.support_agent_rounded, "Support", Colors.black, () {}),
       ],
     );
   }
 
-  Widget _actionItem(IconData icon, String label, Color color) {
-    return Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: color.withOpacity(0.1),
-            shape: BoxShape.circle,
+  Widget _actionItemCompact(IconData icon, String label, Color color, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        children: [
+          Container(
+            height: 54,
+            width: 54,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.grey.shade100),
+              boxShadow: [
+                BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4)),
+              ],
+            ),
+            child: Icon(icon, color: color, size: 22),
           ),
-          child: Icon(icon, color: color, size: 24),
-        ),
-        const SizedBox(height: 10),
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: Colors.black87)),
-      ],
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11, color: Colors.black87),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _paymentMethodItem(IconData icon, String title, String sub, Color color) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 15),
-      padding: const EdgeInsets.all(18),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10)],
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade100),
       ),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(color: Colors.grey.shade50, borderRadius: BorderRadius.circular(10)),
             child: Icon(icon, color: color, size: 20),
           ),
-          const SizedBox(width: 15),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                Text(sub, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                Text(sub, style: TextStyle(color: Colors.grey.shade500, fontSize: 11, fontWeight: FontWeight.w500)),
               ],
             ),
           ),
-          const Icon(Icons.more_vert_rounded, color: Colors.grey, size: 18),
+          Icon(Icons.arrow_forward_ios_rounded, color: Colors.grey.shade300, size: 12),
         ],
       ),
     );
   }
 
   Widget _transactionItem(String title, String date, String amount, Color amountColor) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: Colors.grey.shade50)),
+      ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              Container(
-                height: 45,
-                width: 45,
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.grey.withOpacity(0.1))),
-                child: const Icon(Icons.shopping_bag_outlined, color: Colors.black54, size: 20),
-              ),
-              const SizedBox(width: 15),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                  Text(date, style: const TextStyle(color: Colors.grey, fontSize: 11)),
-                ],
-              ),
-            ],
+          Container(
+            height: 40,
+            width: 40,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade50,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.wallet_rounded, color: Colors.black, size: 18),
           ),
-          Text(amount, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: amountColor)),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  date,
+                  style: TextStyle(color: Colors.grey.shade500, fontSize: 11, fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            amount,
+            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: amountColor),
+          ),
         ],
       ),
     );

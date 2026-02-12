@@ -6,6 +6,11 @@ import 'login_screen.dart';
 import 'privacy_policy_screen.dart';
 import 'terms_conditions_screen.dart';
 import '../services/api_service.dart';
+import 'complete_profile_screen.dart';
+import 'earnings_screen.dart';
+import 'ride_history_screen.dart';
+import 'qr_code_screen.dart';
+import 'package:intl/intl.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -41,6 +46,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  String _getValue(dynamic val) {
+    if (val == null || val.toString().trim().isEmpty) return 'N/A';
+    return val.toString();
+  }
+
+  String _formatDate(dynamic date) {
+    if (date == null || date.toString().isEmpty) return 'N/A';
+    try {
+      if (date is String) {
+        return DateFormat('dd MMM, yyyy').format(DateTime.parse(date));
+      } else if (date is DateTime) {
+        return DateFormat('dd MMM, yyyy').format(date);
+      }
+      return date.toString().split('T')[0];
+    } catch (e) {
+      return date.toString();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -60,154 +84,297 @@ class _ProfileScreenState extends State<ProfileScreen> {
           final captain = provider.captain;
           if (captain == null) return const Center(child: CircularProgressIndicator());
 
-          final vehicleInfo = captain['vehicleInfo'] ?? {};
+          final List<dynamic> vehicles = captain['vehicles'] ?? [];
+          final bool isRental = (captain['captainTypes'] ?? []).contains('rental_only') || (captain['captainTypes'] ?? []).contains('acting_driver_self_vehicle');
+          
+          final String upiId = '${captain['phone']}@fetchride';
+          final String upiData = 'upi://pay?pa=$upiId&pn=${captain['name']}&mc=0000&mode=02&purpose=00';
+          final String qrImageUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=$upiData&color=1B3A57';
 
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                // Header Profile Section
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [
-                      BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 20, offset: const Offset(0, 10)),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      Stack(
-                        children: [
-                          Container(
-                            width: 80, height: 80,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: AppColors.primary.withOpacity(0.1),
-                              image: const DecorationImage(
-                                image: NetworkImage('https://i.pravatar.cc/150?u=captain'),
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            bottom: 0, right: 0,
-                            child: Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: const BoxDecoration(color: AppColors.success, shape: BoxShape.circle),
-                              child: const Icon(Icons.check, color: Colors.white, size: 12),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(width: 20),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+          return RefreshIndicator(
+            onRefresh: () async {
+               final updatedData = await ApiService.getCaptainProfile(captain['_id']);
+               await provider.updateCaptainData(updatedData);
+            },
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  // Header Profile Section
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: [
+                        BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 20, offset: const Offset(0, 10)),
+                      ],
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
                           children: [
-                            Text(captain['name'] ?? 'Captain', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-                            Text(captain['phone'] ?? '', style: const TextStyle(color: AppColors.textSecondary)),
-                            const SizedBox(height: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(color: Colors.amber.withOpacity(0.1), borderRadius: BorderRadius.circular(20)),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                    const Icon(Icons.star, color: Colors.amber, size: 14),
-                                    const SizedBox(width: 4),
-                                    Builder(
-                                      builder: (context) {
-                                        final numReviews = captain['numberOfReviews'] ?? 0;
-                                        final rating = captain['rating'] ?? 5.0;
-                                        print('Profile - Reviews: $numReviews, Rating: $rating');
-                                        return Text(
-                                          numReviews > 0 ? '$rating ($numReviews)' : 'No Ratings Yet', 
-                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)
-                                        );
-                                      }
+                            Stack(
+                              children: [
+                                Container(
+                                  width: 80, height: 80,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: AppColors.primary.withOpacity(0.1),
+                                    image: DecorationImage(
+                                      image: captain['profileImage'] != null 
+                                        ? NetworkImage(captain['profileImage']) 
+                                        : const NetworkImage('https://cdn-icons-png.flaticon.com/512/3135/3135715.png'),
+                                      fit: BoxFit.cover,
                                     ),
+                                  ),
+                                ),
+                                Positioned(
+                                  bottom: 0, right: 0,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: const BoxDecoration(color: AppColors.success, shape: BoxShape.circle),
+                                    child: const Icon(Icons.check, color: Colors.white, size: 12),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(width: 20),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(captain['name'] ?? 'Captain', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                                  Text(captain['phone'] ?? '', style: const TextStyle(color: AppColors.textSecondary)),
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(color: Colors.amber.withOpacity(0.1), borderRadius: BorderRadius.circular(20)),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                          const Icon(Icons.star, color: Colors.amber, size: 14),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            captain['numberOfReviews'] != null && captain['numberOfReviews'] > 0 
+                                              ? '${captain['rating']} (${captain['numberOfReviews']})' 
+                                              : 'No Ratings Yet', 
+                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)
+                                          ),
+                                      ],
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
-                            if (captain['totalTrips'] != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4.0),
-                                child: Text('${captain['totalTrips']} Trips', style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-                              ),
                           ],
+                        ),
+                        if (captain['status'] == 'pending' && (captain['licenseNumber'] == null || captain['licenseNumber'].toString().isEmpty)) ...[
+                           const SizedBox(height: 20),
+                           Container(
+                             padding: const EdgeInsets.all(16),
+                             decoration: BoxDecoration(color: Colors.orange.withOpacity(0.1), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.orange.withOpacity(0.3))),
+                             child: Row(
+                               children: [
+                                 const Icon(Icons.info_outline, color: Colors.orange),
+                                 const SizedBox(width: 12),
+                                 const Expanded(child: Text("Registration is incomplete. Please finish adding your details.", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold))),
+                                 const SizedBox(width: 8),
+                                 ElevatedButton(
+                                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) =>  CompleteProfileScreen())),
+                                   style: ElevatedButton.styleFrom(backgroundColor: Colors.orange, minimumSize: const Size(80, 40), padding: const EdgeInsets.symmetric(horizontal: 12)),
+                                   child: const Text("Finish", style: TextStyle(fontSize: 12)),
+                                 ),
+                               ],
+                             ),
+                           ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Financial Activity Section
+                  _buildSectionHeader('Earning Summary'),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _statCard(
+                          'Wallet', 
+                          '₹${(captain['walletBalance'] ?? 0.0).toStringAsFixed(1)}', 
+                          Icons.account_balance_wallet_outlined,
+                          AppColors.primary,
+                          () => Navigator.push(context, MaterialPageRoute(builder: (context) => const EarningsScreen())),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: _statCard(
+                          'Earnings', 
+                          '₹${(captain['totalEarnings'] ?? 0.0).toStringAsFixed(0)}', 
+                          Icons.payments_outlined,
+                          Colors.green,
+                          () => Navigator.push(context, MaterialPageRoute(builder: (context) => const EarningsScreen())),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: _statCard(
+                          'Total Rides', 
+                          '${captain['totalTrips'] ?? 0}', 
+                          Icons.local_taxi_outlined,
+                          Colors.orange,
+                          () => Navigator.push(context, MaterialPageRoute(builder: (context) => const RideHistoryScreen())),
                         ),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 24),
+                  const SizedBox(height: 24),
 
-                // Vehicle Section
-                _buildSectionHeader('Vehicle Information'),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
-                  child: Column(
-                    children: [
-                      _buildDetailRow(Icons.directions_car, 'Model', vehicleInfo['model'] ?? 'N/A'),
-                      const Divider(height: 32),
-                      _buildDetailRow(Icons.numbers, 'Plate Number', vehicleInfo['plateNumber'] ?? 'N/A'),
-                      const Divider(height: 32),
-                      _buildDetailRow(Icons.category, 'Type', vehicleInfo['type'] ?? 'N/A'),
-                      
-                      // Also show UPI if available
-                      if (captain['bankDetails']?['upiId'] != null) ...[
-                         const Divider(height: 32),
-                         _buildDetailRow(Icons.qr_code, 'UPI ID', captain['bankDetails']['upiId']),
-                      ]
-                    ],
+                  // Quick Actions (QR, History)
+                  _buildSectionHeader('Menu Activity'),
+                  const SizedBox(height: 12),
+                  Container(
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+                    child: Column(
+                      children: [
+                        _buildOptionTile(Icons.qr_code_2, 'My Payment QR', 'Scan to receive payment', () {
+                           Navigator.push(context, MaterialPageRoute(builder: (context) => const QRCodeScreen()));
+                        }),
+                        _buildOptionTile(Icons.history, 'Trip History', 'View all completed rides', () {
+                           Navigator.push(context, MaterialPageRoute(builder: (context) => const RideHistoryScreen()));
+                        }),
+                        _buildOptionTile(Icons.bar_chart, 'Earnings & Payouts', 'Track your income activity', () {
+                           Navigator.push(context, MaterialPageRoute(builder: (context) => const EarningsScreen()));
+                        }),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
+                  const SizedBox(height: 24),
 
-                // Account Settings
-                _buildSectionHeader('Account'),
-                const SizedBox(height: 12),
-                Container(
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
-                  child: Column(
-                    children: [
-                      _buildOptionTile(Icons.history, 'Trip History', 'View your past earnings', () {}),
-                      _buildOptionTile(Icons.security, 'Security', 'Change password, 2FA', () {}),
-                    ],
+                  // Personal Details Section
+                  _buildSectionHeader('Identity & Residence'),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+                    child: Column(
+                      children: [
+                        _buildDetailRow(Icons.calendar_month, 'Date of Birth', _formatDate(captain['dob'])),
+                        const Divider(height: 32),
+                        _buildDetailRow(Icons.person_pin, 'Gender', _getValue(captain['gender']).toUpperCase()),
+                        const Divider(height: 32),
+                        _buildDetailRow(Icons.bloodtype, 'Blood Group', _getValue(captain['bloodGroup'])),
+                        const Divider(height: 32),
+                        _buildDetailRow(Icons.location_on, 'Current Address', _getValue(captain['address']?['current'])),
+                        const Divider(height: 32),
+                        _buildDetailRow(Icons.home_work, 'Permanent Address', _getValue(captain['address']?['permanent'])),
+                        const Divider(height: 32),
+                        _buildDetailRow(Icons.badge, 'License ID', _getValue(captain['licenseNumber'])),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
+                  const SizedBox(height: 24),
 
-                // Legal Section
-                _buildSectionHeader('Legal'),
-                const SizedBox(height: 12),
-                Container(
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
-                  child: Column(
-                    children: [
-                      _buildOptionTile(Icons.description_outlined, 'Terms & Conditions', 'Our service usage agreement', () {
-                        Navigator.push(context, MaterialPageRoute(builder: (context) => const TermsConditionsScreen()));
-                      }),
-                      _buildOptionTile(Icons.privacy_tip_outlined, 'Privacy Policy', 'How we handle your data', () {
-                        Navigator.push(context, MaterialPageRoute(builder: (context) => const PrivacyPolicyScreen()));
-                      }),
-                      _buildOptionTile(Icons.logout, 'Logout', 'Sign out of your account', () async {
-                        await provider.logout();
-                        if (context.mounted) {
-                          Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (context) => const LoginScreen()), (route) => false);
-                        }
-                      }, isDestructive: true),
-                    ],
+                  const SizedBox(height: 24),
+
+                  // Vehicle Fleet Section
+                  _buildSectionHeader('Your Fleet'),
+                  const SizedBox(height: 12),
+                  ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: vehicles.length,
+                    separatorBuilder: (context, index) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      final v = vehicles[index];
+                      return Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                Icon(Icons.directions_car, color: AppColors.primary),
+                                const SizedBox(width: 12),
+                                Text('Vehicle ${index + 1}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                const Spacer(),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(color: Colors.green.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
+                                  child: Text(v['status']?.toUpperCase() ?? 'ACTIVE', style: const TextStyle(color: Colors.green, fontSize: 10, fontWeight: FontWeight.bold)),
+                                ),
+                              ],
+                            ),
+                            const Divider(height: 24),
+                            _buildDetailRow(Icons.car_repair, 'Model', v['model'] ?? 'N/A'),
+                            const SizedBox(height: 12),
+                            _buildDetailRow(Icons.tag, 'Plate', v['plateNumber'] ?? 'N/A'),
+                          ],
+                        ),
+                      );
+                    },
                   ),
-                ),
-              ],
+                  if (isRental) ...[
+                    const SizedBox(height: 12),
+                    _buildOptionTile(Icons.add_circle_outline, 'Register Another Vehicle', 'Expand your rental fleet', () {
+                       Navigator.push(context, MaterialPageRoute(builder: (context) => const CompleteProfileScreen(startStep: 3)));
+                    }),
+                  ],
+                  const SizedBox(height: 24),
+
+                  // Legal Section
+                  _buildSectionHeader('Legal'),
+                  const SizedBox(height: 12),
+                  Container(
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+                    child: Column(
+                      children: [
+                        _buildOptionTile(Icons.description_outlined, 'Terms & Conditions', 'Our service usage agreement', () {
+                          Navigator.push(context, MaterialPageRoute(builder: (context) => const TermsConditionsScreen()));
+                        }),
+                        _buildOptionTile(Icons.privacy_tip_outlined, 'Privacy Policy', 'How we handle your data', () {
+                          Navigator.push(context, MaterialPageRoute(builder: (context) => const PrivacyPolicyScreen()));
+                        }),
+                        _buildOptionTile(Icons.logout, 'Logout', 'Sign out of your account', () async {
+                          await provider.logout();
+                          if (context.mounted) {
+                            Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (context) => const LoginScreen()), (route) => false);
+                          }
+                        }, isDestructive: true),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 40),
+                ],
+              ),
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _statCard(String label, String value, IconData icon, Color color, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [BoxShadow(color: color.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: color, size: 28),
+            const SizedBox(height: 8),
+            Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
+            const SizedBox(height: 4),
+            Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary, fontWeight: FontWeight.bold)),
+          ],
+        ),
       ),
     );
   }
@@ -224,7 +391,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       children: [
         Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: AppColors.primary, size: 20)),
         const SizedBox(width: 16),
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)), Text(value, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold))]),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)), Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis)]),
+        ),
       ],
     );
   }

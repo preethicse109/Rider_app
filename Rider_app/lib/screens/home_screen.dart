@@ -1,5 +1,6 @@
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:rider_app/models/ride_option.dart';
@@ -32,17 +33,24 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final MapController _mapController = MapController();
-  final TextEditingController _pickupController = TextEditingController(text: "Current Location");
+  final TextEditingController _pickupController = TextEditingController();
   final TextEditingController _destinationController = TextEditingController();
   List<Marker> _markers = [];
   int _riderCount = 0;
   LatLng _center = const LatLng(12.9716, 77.5946); 
   LatLng? _currentLocation;
+  LatLng? _pickupLatLng;
+  LatLng? _destinationLatLng;
   bool _isLocationEntered = false;
   bool _isLoading = false;
   
   String? _selectedRideType;
   String? _selectedPrice;
+  List<dynamic> _nearbyCaptains = [];
+  List<dynamic> _suggestions = [];
+  bool _showSuggestions = false;
+  bool _isSearchingPickup = true;
+  Timer? _debounce;
 
   @override
   void initState() {
@@ -53,11 +61,22 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
     if (widget.initialDestination != null && widget.initialDestination!.isNotEmpty) {
       _destinationController.text = widget.initialDestination!;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _searchRiders(widget.initialDestination!);
+      // Use destination search logic
+       WidgetsBinding.instance.addPostFrameCallback((_) {
+        _searchDestination(widget.initialDestination!);
       });
     }
+
+    if (widget.vehicleType != null) {
+      _selectedRideType = widget.vehicleType;
+      if (widget.vehicleType == 'Bike') _selectedPrice = '₹45';
+      else if (widget.vehicleType == 'Auto') _selectedPrice = '₹85';
+      else if (widget.vehicleType == 'Cab') _selectedPrice = '₹150';
+    }
   }
+
+  // Wrapper for old method name
+  void _searchRiders(String query) => _searchDestination(query);
 
   Future<void> _getCurrentLocation() async {
     bool serviceEnabled;
@@ -85,11 +104,16 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       LatLng currentLatLng = LatLng(position.latitude, position.longitude);
       setState(() {
         _currentLocation = currentLatLng;
+        _pickupLatLng = currentLatLng;
         _center = currentLatLng;
         _isLocationEntered = true;
       });
-      _mapController.move(_center, 14.0);
-      _generateRandomRiders(_center);
+      try {
+        _mapController.move(_center, 14.0);
+      } catch (e) {
+        debugPrint("Map not ready: $e");
+      }
+      _fetchNearbyCaptains();
 
       // Reverse Geocoding to get address
       final url = Uri.parse('https://nominatim.openstreetmap.org/reverse?lat=${position.latitude}&lon=${position.longitude}&format=json');
@@ -101,34 +125,361 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           _pickupController.text = address;
         });
       }
+
+      // If we have an initial destination, search for it
+      if (widget.initialDestination != null) {
+        _destinationController.text = widget.initialDestination!;
+        _searchDestination(widget.initialDestination!);
+      }
     } catch (e) {
       debugPrint("Error getting location: $e");
     }
   }
 
-  void _generateRandomRiders(LatLng center) {
-    final random = Random();
-    List<Marker> newMarkers = [];
-    int count = 5 + random.nextInt(6);
-    for (int i = 0; i < count; i++) {
-      double lat = center.latitude + (random.nextDouble() - 0.5) * 0.02;
-      double lng = center.longitude + (random.nextDouble() - 0.5) * 0.02;
-      newMarkers.add(
-        Marker(
-          point: LatLng(lat, lng),
-          width: 40,
-          height: 40,
-          child: const Icon(Icons.directions_car, color: Colors.black, size: 30),
+  Future<void> _fetchNearbyCaptains() async {
+    final searchPoint = _pickupLatLng ?? _center;
+    
+    setState(() => _isLoading = true);
+    try {
+      final response = await ApiService.getNearbyCaptains(
+        latitude: searchPoint.latitude,
+        longitude: searchPoint.longitude,
+        vehicleType: widget.vehicleType,
+        serviceType: widget.serviceType,
+      );
+      
+      final List<dynamic> drivers = response['drivers'] ?? [];
+      final int count = response['count'] ?? 0;
+      
+      List<Marker> newMarkers = [];
+
+      // Add Pickup Marker
+      if (_pickupLatLng != null) {
+        newMarkers.add(Marker(
+          point: _pickupLatLng!,
+          width: 40, height: 40,
+          child: const Icon(Icons.location_on, color: Colors.blue, size: 40),
+        ));
+      }
+
+      // Add Destination Marker
+      if (_destinationLatLng != null) {
+        newMarkers.add(Marker(
+          point: _destinationLatLng!,
+          width: 40, height: 40,
+          child: const Icon(Icons.flag_circle, color: Colors.red, size: 40),
+        ));
+      }
+
+      if (count > 0) {
+        for (var driver in drivers) {
+          final location = driver['location'];
+          if (location == null || location['coordinates'] == null || location['coordinates'].length < 2) continue;
+          
+          final double lat = (location['coordinates'][1] as num).toDouble();
+          final double lng = (location['coordinates'][0] as num).toDouble();
+          
+          newMarkers.add(
+            Marker(
+              point: LatLng(lat, lng),
+              width: 50,
+              height: 50,
+              child: GestureDetector(
+                onTap: () => _showCaptainProfile(driver),
+                child: _getVehicleIcon(driver['vehicleInfo']?['type'] ?? widget.vehicleType),
+              ),
+            ),
+          );
+        }
+      }
+
+      setState(() {
+        _markers = newMarkers;
+        _riderCount = count;
+        _nearbyCaptains = drivers;
+      });
+    } catch (e) {
+      debugPrint("API Error: $e");
+      setState(() {
+        _riderCount = 0;
+        _nearbyCaptains = [];
+      });
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _showCaptainProfile(dynamic driver) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => Container(
+        height: MediaQuery.of(context).size.height * 0.6,
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(35)),
+        ),
+        child: Column(
+          children: [
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 16),
+              width: 50,
+              height: 6,
+              decoration: BoxDecoration(color: Colors.grey.shade200, borderRadius: BorderRadius.circular(10)),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.amber.shade200, width: 2),
+                          ),
+                          child: CircleAvatar(
+                            radius: 40,
+                            backgroundColor: Colors.amber.shade50,
+                            backgroundImage: driver['profileImage'] != null ? NetworkImage(driver['profileImage']) : null,
+                            child: driver['profileImage'] == null ? const Icon(Icons.person, size: 40, color: Colors.black) : null,
+                          ),
+                        ),
+                        const SizedBox(width: 20),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                driver['name'] ?? 'Captain',
+                                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Colors.black),
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.amber.shade50,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(Icons.star_rounded, color: Colors.amber, size: 18),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          driver['rating']?.toStringAsFixed(1) ?? '5.0',
+                                          style: TextStyle(color: Colors.amber.shade900, fontWeight: FontWeight.bold),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    "${driver['totalTrips'] ?? 0}+ Trips",
+                                    style: TextStyle(color: Colors.grey.shade600, fontWeight: FontWeight.w600, fontSize: 13),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.green.shade50,
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                          child: const Icon(Icons.call_rounded, color: Colors.green, size: 24),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 32),
+                    Text("VEHICLE DETAILS", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Colors.grey.shade500)),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Colors.grey.shade100),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4)],
+                            ),
+                            child: Icon(
+                              widget.vehicleType == 'Bike' ? Icons.motorcycle_rounded : Icons.directions_car_rounded,
+                              color: Colors.black,
+                              size: 32,
+                            ),
+                          ),
+                          const SizedBox(width: 20),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  driver['vehicleInfo']?['model'] ?? 'Standard Vehicle',
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Colors.black87),
+                                ),
+                                const SizedBox(height: 4),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.amber, 
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    driver['vehicleInfo']?['plateNumber'] ?? 'TN 01 AB 1234',
+                                    style: const TextStyle(color: Colors.black, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                    Text("ABOUT CAPTAIN", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Colors.grey.shade500)),
+                    const SizedBox(height: 10),
+                    Text(
+                      "${driver['name']} is a verified partner with exceptional driving skills. Background checks and safety training completed.",
+                      style: TextStyle(color: Colors.grey.shade700, fontSize: 15, height: 1.6),
+                    ),
+                    const SizedBox(height: 32),
+                    ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _bookRide();
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.amber,
+                        minimumSize: const Size(double.infinity, 60),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                      ),
+                      child: const Text(
+                        "Confirm This Selection",
+                        style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 18),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _getVehicleIcon(String? type) {
+    // If acting driver service, show person icon regardless of type
+    if (widget.serviceType == 'acting_driver') {
+      return Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.blue.shade700, width: 2),
+          boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 4, offset: const Offset(0, 2))],
+        ),
+        child: const CircleAvatar(
+          radius: 12,
+          backgroundColor: Colors.blue,
+          child: Icon(Icons.person, color: Colors.white, size: 18),
         ),
       );
     }
-    setState(() {
-      _markers = newMarkers;
-      _riderCount = count;
-    });
+
+    IconData iconData = _getVehicleIconData(type);
+    Color iconColor = Colors.black;
+    
+    if (type == 'Bike') {
+      iconColor = Colors.blue;
+    } else if (type == 'Auto') {
+      iconColor = Colors.green;
+    } else if (type == 'Cab' || type == 'Car') {
+      iconColor = Colors.red;
+    }
+    
+    return Container(
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.15),
+            blurRadius: 8,
+            offset: const Offset(0, 3)
+          )
+        ],
+        border: Border.all(color: iconColor.withOpacity(0.3), width: 1),
+      ),
+      child: Icon(iconData, color: iconColor, size: 24),
+    );
   }
 
-  Future<void> _searchRiders(String query) async {
+  IconData _getVehicleIconData(String? type) {
+    switch (type) {
+      case 'Bike':
+        return Icons.motorcycle;
+      case 'Auto':
+        return Icons.electric_rickshaw;
+      case 'Cab':
+      case 'Car':
+        return Icons.directions_car;
+      default:
+        return Icons.local_taxi;
+    }
+  }
+
+  Future<void> _searchPickup(String query) async {
+    if (query.isEmpty) return;
+    setState(() => _isLoading = true);
+    try {
+      final url = Uri.parse('https://nominatim.openstreetmap.org/search?q=$query&format=json&limit=1');
+      final response = await http.get(url, headers: {'User-Agent': 'rider_app_technical_demo'});
+      if (response.statusCode == 200) {
+        final List data = json.decode(response.body);
+        if (data.isNotEmpty) {
+          final double lat = double.parse(data[0]['lat']);
+          final double lon = double.parse(data[0]['lon']);
+          final newPos = LatLng(lat, lon);
+          setState(() {
+            _pickupLatLng = newPos;
+            _center = newPos;
+            _pickupController.text = data[0]['display_name']?.toString() ?? query;
+          });
+          try {
+            _mapController.move(newPos, 14.0);
+          } catch (e) {
+            debugPrint("Map not ready: $e");
+          }
+          _fetchNearbyCaptains();
+        }
+      }
+    } catch (e) {
+      debugPrint("Error searching pickup: $e");
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _searchDestination(String query) async {
      if (query.isEmpty) return;
      setState(() => _isLoading = true);
      try {
@@ -139,15 +490,19 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
          if (data.isNotEmpty) {
            final double lat = double.parse(data[0]['lat']);
            final double lon = double.parse(data[0]['lon']);
-           final newCenter = LatLng(lat, lon);
-           if (_isLocationEntered) {
-              _mapController.move(newCenter, 14.0);
-           }
+           final newPos = LatLng(lat, lon);
            setState(() {
-             _center = newCenter;
+             _destinationLatLng = newPos;
+             _center = newPos;
              _isLocationEntered = true;
+             _destinationController.text = data[0]['display_name'] ?? query;
            });
-           _generateRandomRiders(newCenter);
+           try {
+             _mapController.move(newPos, 14.0);
+           } catch (e) {
+             debugPrint("Map not ready: $e");
+           }
+           _fetchNearbyCaptains();
          }
        }
      } catch (e) {
@@ -155,6 +510,36 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
      } finally {
        if (mounted) setState(() => _isLoading = false);
      }
+  }
+
+  void _onSearchChanged(String query, bool isPickup) {
+    if (_debounce?.isActive ?? false) _debounce!.cancel();
+    _debounce = Timer(const Duration(milliseconds: 500), () {
+      if (query.length > 2) {
+        _fetchSuggestions(query, isPickup);
+      } else {
+        if (mounted) setState(() => _showSuggestions = false);
+      }
+    });
+  }
+
+  Future<void> _fetchSuggestions(String query, bool isPickup) async {
+    try {
+      final url = Uri.parse('https://nominatim.openstreetmap.org/search?q=$query&format=json&limit=5&addressdetails=1&countrycodes=in');
+      final response = await http.get(url, headers: {'User-Agent': 'rider_app_technical_demo'});
+      if (response.statusCode == 200) {
+        final List data = json.decode(response.body);
+        if (mounted) {
+          setState(() {
+            _suggestions = data;
+            _showSuggestions = true;
+            _isSearchingPickup = isPickup;
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint("Suggestion Error: $e");
+    }
   }
 
   Future<void> _bookRide() async {
@@ -174,24 +559,24 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       final fare = int.tryParse(fareStr) ?? 0;
 
       final double distanceKm = _calculateDistance(
-        _currentLocation?.latitude ?? 12.9716, 
-        _currentLocation?.longitude ?? 77.5946,
-        _center.latitude,
-        _center.longitude
+        _pickupLatLng?.latitude ?? 12.9716, 
+        _pickupLatLng?.longitude ?? 77.5946,
+        _destinationLatLng?.latitude ?? _center.latitude,
+        _destinationLatLng?.longitude ?? _center.longitude
       );
-      final int durationMin = (distanceKm * 2.5).round() + 5; // Simple estimate: 2.5 min/km + 5 min buffer
+      final int durationMin = (distanceKm * 2.5).round() + 5; 
 
       final rideData = {
         'rider': riderId,
         'pickupLocation': {
           'address': _pickupController.text,
-          'latitude': _currentLocation?.latitude ?? 12.9716, 
-          'longitude': _currentLocation?.longitude ?? 77.5946,
+          'latitude': _pickupLatLng?.latitude ?? 12.9716, 
+          'longitude': _pickupLatLng?.longitude ?? 77.5946,
         },
         'destinationLocation': {
           'address': _destinationController.text,
-          'latitude': _center.latitude,
-          'longitude': _center.longitude,
+          'latitude': _destinationLatLng?.latitude ?? _center.latitude,
+          'longitude': _destinationLatLng?.longitude ?? _center.longitude,
         },
         'fare': fare,
         'distance': "${distanceKm.toStringAsFixed(1)} km",
@@ -232,6 +617,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _tabController.dispose();
     _pickupController.dispose();
     _destinationController.dispose();
@@ -266,11 +652,43 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           
           if (_isLocationEntered && !_isLoading && _riderCount > 0)     
             Positioned(
-              top: 350, left: 20, right: 20,
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(20)),
-                child: Text("$_riderCount Riders Nearby", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+              top: 320, left: 30, right: 30,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(25),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.1),
+                        blurRadius: 15,
+                        offset: const Offset(0, 5)
+                      )
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 10, height: 10,
+                        decoration: const BoxDecoration(color: Colors.green, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        widget.serviceType == 'acting_driver' 
+                          ? "$_riderCount Drivers Nearby" 
+                          : (widget.serviceType == 'rental' ? "$_riderCount Vehicles Available" : "$_riderCount Riders Nearby"), 
+                        style: const TextStyle(
+                          color: Colors.black87,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          letterSpacing: 0.2
+                        ), 
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
 
@@ -284,45 +702,116 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
           Positioned(
             top: 110, left: 16, right: 16,
-            child: Card(
-              elevation: 4,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.08),
+                    blurRadius: 20,
+                    offset: const Offset(0, 10)
+                  )
+                ],
+              ),
               child: Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.all(20.0),
+                    padding: const EdgeInsets.all(16.0),
                     child: Column(
                       children: [
-                        LocationInput(
-                          icon: Icons.my_location, 
-                          hint: "Current Location", 
-                          isFrom: true,
-                          controller: _pickupController,
+                        Stack(
+                          alignment: Alignment.centerRight,
+                          children: [
+                            LocationInput(
+                              icon: Icons.my_location, 
+                              hint: "Pickup Location", 
+                              isFrom: true,
+                              controller: _pickupController,
+                              onSubmitted: (val) => _searchPickup(val),
+                              onChanged: (val) => _onSearchChanged(val, true),
+                            ),
+                            Positioned(
+                              right: 8,
+                              child: IconButton(
+                                icon: const Icon(Icons.gps_fixed, color: Colors.black, size: 20),
+                                onPressed: _getCurrentLocation,
+                              ),
+                            ),
+                          ],
                         ),
-                        const Divider(height: 20, thickness: 1),
+                        const SizedBox(height: 12),
                         LocationInput(
                           icon: Icons.location_on, 
-                          hint: "Where are you going?",
+                          hint: "Destination Location",
                           isFrom: false,
                           controller: _destinationController,
-                          onSubmitted: (val) => _searchRiders(val),
+                          onSubmitted: (val) => _searchDestination(val),
+                          onChanged: (val) => _onSearchChanged(val, false),
                         ),
                       ],
                     ),
                   ),
-                  if (_isLocationEntered && !_isLoading)
+                  if (_isLocationEntered && !_isLoading && widget.serviceType != 'acting_driver' && widget.serviceType != 'rental')
                     TabBar(
                       controller: _tabController,
                       labelColor: Colors.black,
-                      unselectedLabelColor: Colors.grey,
+                      unselectedLabelColor: Colors.grey.shade400,
                       indicatorColor: Colors.amber,
+                      indicatorWeight: 4,
                       dividerColor: Colors.transparent,
+                      labelStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 0.5),
                       tabs: const [Tab(text: "Normal"), Tab(text: "Shared"), Tab(text: "Temp"), Tab(text: "Rental")],
                     ),
                 ],
               ),
             ),
           ),
+
+          if (_showSuggestions && _suggestions.isNotEmpty)
+            Positioned(
+              top: 220, left: 16, right: 16,
+              child: Card(
+                elevation: 8,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: _suggestions.length,
+                  separatorBuilder: (ctx, i) => const Divider(height: 1),
+                  itemBuilder: (ctx, i) {
+                    final suggestion = _suggestions[i];
+                    return ListTile(
+                      leading: const Icon(Icons.location_on_outlined, color: Colors.grey),
+                      title: Text(suggestion['display_name'] ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                      onTap: () {
+                        final double lat = double.tryParse(suggestion['lat']?.toString() ?? '0') ?? 0;
+                        final double lon = double.tryParse(suggestion['lon']?.toString() ?? '0') ?? 0;
+                        final pos = LatLng(lat, lon);
+                        setState(() {
+                          if (_isSearchingPickup) {
+                            _pickupLatLng = pos;
+                            _pickupController.text = suggestion['display_name']?.toString() ?? '';
+                          } else {
+                            _destinationLatLng = pos;
+                            _destinationController.text = suggestion['display_name']?.toString() ?? '';
+                            _isLocationEntered = true;
+                          }
+                          _center = pos;
+                          _showSuggestions = false;
+                        });
+                        try {
+                          _mapController.move(pos, 14.0);
+                        } catch (e) {
+                          debugPrint("Map not ready: $e");
+                        }
+                        _fetchNearbyCaptains();
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
 
           if (!_isLocationEntered && !_isLoading)
             Positioned(
@@ -340,17 +829,34 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
           if (_isLocationEntered && !_isLoading)
             DraggableScrollableSheet(
-              initialChildSize: 0.35,
+              initialChildSize: 0.45,
               minChildSize: 0.2,
-              maxChildSize: 0.7,
+              maxChildSize: 0.8,
               builder: (context, scrollController) {
                 return Container(
-                  decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(30)), boxShadow: [BoxShadow(blurRadius: 20, color: Colors.black12)]),
+                  decoration: BoxDecoration(
+                    color: Colors.white, 
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(35)), 
+                    boxShadow: [
+                      BoxShadow(
+                        blurRadius: 30, 
+                        color: Colors.black.withOpacity(0.1),
+                        offset: const Offset(0, -10)
+                      )
+                    ]
+                  ),
                   child: Column(
                     children: [
-                      Container(margin: const EdgeInsets.symmetric(vertical: 12), width: 40, height: 5, decoration: BoxDecoration(color: Colors.grey[200], borderRadius: BorderRadius.circular(10))),
+                      Container(
+                        margin: const EdgeInsets.symmetric(vertical: 16), 
+                        width: 50, 
+                        height: 6, 
+                        decoration: BoxDecoration(color: Colors.grey[200], borderRadius: BorderRadius.circular(10))
+                      ),
                       Expanded(
-                        child: TabBarView(
+                        child: (widget.serviceType == 'acting_driver' || widget.serviceType == 'rental')
+                        ? _buildNearbyCaptainsList(scrollController)
+                        : TabBarView(
                           controller: _tabController,
                           children: [
                             _buildRideList(
@@ -390,9 +896,30 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       Padding(
                         padding: const EdgeInsets.all(20.0),
                         child: ElevatedButton(
-                          onPressed: _bookRide,
-                          style: ElevatedButton.styleFrom(backgroundColor: Colors.amber, minimumSize: const Size(double.infinity, 55), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
-                          child: Text("Book ${_selectedRideType ?? 'Now'}", style: const TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.bold)),
+                          onPressed: (_isLoading || 
+                                     (widget.serviceType == 'acting_driver' && _riderCount == 0) || 
+                                     (widget.serviceType == 'rental' && _riderCount == 0)) 
+                                     ? null : _bookRide,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.amber, 
+                            disabledBackgroundColor: Colors.grey.shade200,
+                            elevation: 0,
+                            minimumSize: const Size(double.infinity, 60), 
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))
+                          ),
+                          child: Text(
+                            widget.serviceType == 'acting_driver' 
+                              ? (_riderCount > 0 ? "Hire Acting Driver" : "No Drivers Available")
+                              : (widget.serviceType == 'rental' 
+                                  ? (_riderCount > 0 ? "Rent ${widget.vehicleType ?? 'Vehicle'}" : "No Vehicles Available")
+                                  : "Book ${_selectedRideType ?? 'Now'}"), 
+                            style: const TextStyle(
+                              color: Colors.black, 
+                              fontSize: 18, 
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.8
+                            )
+                          ),
                         ),
                       ),
                     ],
@@ -400,26 +927,192 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 );
               },
             ),
+          
+          Positioned(
+            bottom: (_isLocationEntered && !_isLoading) ? 460 : 100,
+            right: 20,
+            child: Column(
+              children: [
+                FloatingActionButton(
+                  mini: true,
+                  heroTag: "gps_fab",
+                  backgroundColor: Colors.white,
+                  elevation: 4,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  onPressed: _getCurrentLocation,
+                  child: const Icon(Icons.my_location_rounded, color: Colors.black),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 
+  Widget _buildNearbyCaptainsList(ScrollController scrollController) {
+    if (_nearbyCaptains.isEmpty) {
+      return SingleChildScrollView(
+        controller: scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: Container(
+          height: 300, // Fixed height for empty state to ensure it fits or scrolls
+          alignment: Alignment.center,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                widget.serviceType == 'rental' ? Icons.search_off_rounded : Icons.person_off_rounded, 
+                size: 60, 
+                color: Colors.grey
+              ),
+              const SizedBox(height: 16),
+              Text(
+                widget.serviceType == 'rental' ? "No Vehicles found nearby" : "No Acting Drivers found nearby", 
+                style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)
+              ),
+              const SizedBox(height: 8),
+              TextButton(onPressed: _fetchNearbyCaptains, child: const Text("Refetch")),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView.builder(
+      controller: scrollController,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      itemCount: _nearbyCaptains.length,
+      itemBuilder: (context, index) {
+        final driver = _nearbyCaptains[index];
+        final bool isRental = widget.serviceType == 'rental';
+        
+        // Logical Data Mapping
+        final String name = driver['name'] ?? 'Partner ${index + 1}';
+        final String vehicleModel = driver['vehicleInfo']?['model'] ?? 'Premium ${widget.vehicleType ?? 'Vehicle'}';
+        final String plateNumber = driver['vehicleInfo']?['plateNumber'] ?? 'AVAILABLE';
+        final String rating = driver['rating']?.toStringAsFixed(1) ?? '5.0';
+        
+        // Price Calculation Logic
+        final String basePrice = isRental ? "₹500" : "₹150";
+        final String price = isRental ? "$basePrice/day" : "₹${150 + (index * 25)}"; 
+        
+        final bool isSelected = _selectedRideType == (isRental ? vehicleModel : name);
+
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: isSelected ? Colors.amber.withOpacity(0.08) : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isSelected ? Colors.black : Colors.grey.shade100,
+              width: isSelected ? 2 : 1,
+            ),
+            boxShadow: isSelected ? [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))] : [],
+          ),
+          child: ListTile(
+            contentPadding: const EdgeInsets.all(16),
+            leading: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: isSelected ? Colors.amber : Colors.grey.shade50,
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Icon(
+                isRental ? _getVehicleIconData(widget.vehicleType) : Icons.person_rounded, 
+                color: isSelected ? Colors.black : Colors.grey.shade700,
+                size: 28,
+              ),
+            ),
+            title: Text(
+              isRental ? vehicleModel : name, 
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: isSelected ? Colors.black : Colors.black)
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 4),
+                if (isRental)
+                   Container(
+                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                     decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(4)),
+                     child: Text(plateNumber, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+                   ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
+                    const SizedBox(width: 4),
+                    Text(rating, style: const TextStyle(color: Colors.black87, fontSize: 13, fontWeight: FontWeight.bold)),
+                    const SizedBox(width: 4),
+                    Text("Review", style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
+                  ],
+                ),
+              ],
+            ),
+            trailing: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(price, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: isSelected ? Colors.indigo : Colors.black)),
+                Text(isRental ? "Starting at" : "Est. Total", style: TextStyle(color: Colors.grey.shade500, fontSize: 11, fontWeight: FontWeight.w500)),
+              ],
+            ),
+            onTap: () {
+              setState(() {
+                _selectedRideType = isRental ? vehicleModel : name;
+                _selectedPrice = price;
+              });
+              _showCaptainProfile(driver);
+            },
+          ),
+        );
+      },
+    );
+  }
+
+
   Widget _initialPlaceItem(IconData icon, String title, String sub) {
     return GestureDetector(
       onTap: () {
         _destinationController.text = sub;
-        _searchRiders(sub);
+        _searchDestination(sub);
       },
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 20),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.grey.shade100),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.03),
+              blurRadius: 10,
+              offset: const Offset(0, 4)
+            )
+          ],
+        ),
         child: Row(
           children: [
-            Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.grey[100], borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: Colors.blueGrey, size: 22)),
-            const SizedBox(width: 15),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)), Text(sub, style: const TextStyle(color: Colors.grey, fontSize: 13), overflow: TextOverflow.ellipsis)]),
+            Container(
+              padding: const EdgeInsets.all(10), 
+              decoration: BoxDecoration(color: Colors.amber.shade50, borderRadius: BorderRadius.circular(12)), 
+              child: Icon(icon, color: Colors.black, size: 22)
             ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start, 
+                children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Colors.black87)), 
+                  const SizedBox(height: 2),
+                  Text(sub, style: TextStyle(color: Colors.grey.shade500, fontSize: 13, fontWeight: FontWeight.w500), overflow: TextOverflow.ellipsis)
+                ]
+              ),
+            ),
+            Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Colors.grey.shade300),
           ],
         ),
       ),

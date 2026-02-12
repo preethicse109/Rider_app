@@ -33,7 +33,7 @@ class LandingScreen extends StatelessWidget {
             top: 0,
             left: 0,
             right: 0,
-            height: screenHeight * 0.5,
+            height: screenHeight * 0.38,
             child: Image.network(
               "https://images.unsplash.com/photo-1569336415962-a4bd9f69cd83?w=800&q=80", 
               fit: BoxFit.cover,
@@ -72,13 +72,14 @@ class LandingScreen extends StatelessWidget {
                   _buildHeader(context, userName, profileImg, horizontalPadding),
 
                   Padding(
-                    padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 10),
+                    padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 8),
                     child: Text(
                       "Hi, $userName!",
                       style: TextStyle(
-                        fontSize: screenWidth > 600 ? 36 : 28, 
+                        fontSize: screenWidth > 600 ? 28 : 22, 
                         fontWeight: FontWeight.w900, 
-                        color: Colors.black87
+                        color: Colors.black,
+                        letterSpacing: -0.5
                       ),
                     ),
                   ),
@@ -150,19 +151,19 @@ class LandingScreen extends StatelessWidget {
             child: const Icon(Icons.grid_view_rounded, color: Colors.black87, size: 20),
           ),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(15),
               boxShadow: [
-                BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 8, offset: const Offset(0, 4)),
+                BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 4, offset: const Offset(0, 2)),
               ],
             ),
             child: const Row(
               children: [
-                Icon(Icons.circle, size: 10, color: Colors.green),
-                SizedBox(width: 8),
-                Text("Online", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                Icon(Icons.circle, size: 8, color: Colors.green),
+                SizedBox(width: 6),
+                Text("Online", style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
               ],
             ),
           ),
@@ -179,7 +180,12 @@ class LandingScreen extends StatelessWidget {
               ),
               child: CircleAvatar(
                 radius: padding > 30 ? 25 : 20,
-                backgroundImage: NetworkImage(img),
+                backgroundColor: Colors.amber,
+                child: Icon(
+                  Icons.person_rounded, 
+                  color: Colors.black, 
+                  size: padding > 30 ? 30 : 24
+                ),
               ),
             ),
           ),
@@ -190,33 +196,34 @@ class LandingScreen extends StatelessWidget {
 
   Widget _buildSearchHero(BuildContext context, double padding) {
     return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ServiceSelectionScreen())),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const HomeScreen())),
       child: Container(
         margin: EdgeInsets.symmetric(horizontal: padding, vertical: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(15),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.grey.shade100),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.1),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
+              color: Colors.black.withOpacity(0.06),
+              blurRadius: 15,
+              offset: const Offset(0, 8),
             ),
           ],
         ),
         child: const Row(
           children: [
-            Icon(Icons.search_rounded, color: Colors.black87, size: 26),
-            SizedBox(width: 15),
+            Icon(Icons.search_rounded, color: Colors.black, size: 22),
+            SizedBox(width: 12),
             Text(
               "Where to?",
-              style: TextStyle(fontSize: 16, color: Colors.black87, fontWeight: FontWeight.bold),
+              style: TextStyle(fontSize: 15, color: Colors.black, fontWeight: FontWeight.w800),
             ),
             Spacer(),
-            Icon(Icons.access_time_filled, size: 18, color: Colors.black38),
+            Icon(Icons.access_time_filled, size: 16, color: Colors.amber),
             SizedBox(width: 4),
-            Text("Now", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.black38)),
+            Text("Now", style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11, color: Colors.black)),
           ],
         ),
       ),
@@ -256,39 +263,17 @@ class LandingScreen extends StatelessWidget {
         children: [
           Padding(
             padding: EdgeInsets.symmetric(horizontal: padding),
+            child: const Text("Ways to Rider", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(height: 18),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: padding),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text("Ways to Rider", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                GestureDetector(
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ServicesScreen())),
-                  child: const Text("See all", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            padding: EdgeInsets.symmetric(horizontal: padding),
-            child: Row(
-              children: [
                 _serviceItem(context, Icons.motorcycle_rounded, "Bike", const Color(0xFFE3F2FD), Colors.blue, screenWidth),
-                const SizedBox(width: 25),
                 _serviceItem(context, Icons.electric_rickshaw_rounded, "Auto", const Color(0xFFE8F5E9), Colors.green, screenWidth),
-                const SizedBox(width: 25),
                 _serviceItem(context, Icons.local_taxi_rounded, "Cab", const Color(0xFFFFF3E0), Colors.orange, screenWidth),
-                const SizedBox(width: 25),
-                _serviceItem(context, Icons.delivery_dining_rounded, "Parcel", const Color(0xFFF3E5F5), Colors.purple, screenWidth),
-                const SizedBox(width: 25),
-                _serviceItem(context, Icons.key_rounded, "Rental", const Color(0xFFFFEBEE), Colors.red, screenWidth),
-                const SizedBox(width: 25),
-                _serviceItem(context, Icons.location_city_rounded, "Intercity", const Color(0xFFE0F7FA), Colors.cyan, screenWidth),
-                const SizedBox(width: 25),
-                _serviceItem(context, Icons.local_shipping_rounded, "Truck", const Color(0xFFEFEBE9), Colors.brown, screenWidth),
-                 const SizedBox(width: 25),
-                _serviceItem(context, Icons.person_pin_circle_rounded, "Driver", const Color(0xFFFFF8E1), Colors.amber, screenWidth),
               ],
             ),
           ),
@@ -298,24 +283,32 @@ class LandingScreen extends StatelessWidget {
   }
 
   Widget _serviceItem(BuildContext context, IconData icon, String label, Color bg, Color iconColor, double screenWidth) {
-    // Dynamic icon container size based on screen width
-    final itemSize = screenWidth > 600 ? 75.0 : 64.0;
+    // Tighter item size
+    final itemSize = screenWidth > 600 ? 68.0 : 58.0;
     
     return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const HomeScreen())),
+      onTap: () => Navigator.push(
+        context, 
+        MaterialPageRoute(
+          builder: (context) => HomeScreen(
+            vehicleType: label,
+          )
+        )
+      ),
       child: Column(
         children: [
           Container(
             height: itemSize,
             width: itemSize,
             decoration: BoxDecoration(
-              color: bg,
+              color: Colors.white,
               borderRadius: BorderRadius.circular(itemSize * 0.3),
+              border: Border.all(color: Colors.grey.shade100),
               boxShadow: [
-                BoxShadow(color: bg.withOpacity(0.4), blurRadius: 10, offset: const Offset(0, 4)),
+                BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 8, offset: const Offset(0, 4)),
               ],
             ),
-            child: Icon(icon, color: iconColor, size: itemSize * 0.45),
+            child: Icon(icon, color: Colors.black, size: itemSize * 0.45),
           ),
           const SizedBox(height: 10),
           Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
@@ -354,22 +347,22 @@ class LandingScreen extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(color: const Color(0xFFFFB300), borderRadius: BorderRadius.circular(6)),
-                  child: const Text("PROMO", style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 10, letterSpacing: 1)),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: Colors.amber, borderRadius: BorderRadius.circular(4)),
+                  child: const Text("PROMO", style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 9, letterSpacing: 0.5)),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Text(
                   "50% Off on Bike Rides", 
                   style: TextStyle(
                     color: Colors.white, 
-                    fontSize: screenWidth > 600 ? 28 : 22, 
+                    fontSize: screenWidth > 600 ? 22 : 18, 
                     fontWeight: FontWeight.w900,
-                    letterSpacing: -0.5,
+                    letterSpacing: -0.2,
                   )
                 ),
-                const SizedBox(height: 5),
-                const Text("Limited time offer - Apply at checkout", style: TextStyle(color: Colors.white70, fontSize: 12)),
+                const SizedBox(height: 4),
+                const Text("Limited time offer - Valid today", style: TextStyle(color: Colors.white70, fontSize: 11)),
               ],
             ),
           ),
@@ -426,7 +419,8 @@ class LandingScreen extends StatelessWidget {
                 "RELIABLE", 
                 "Travel across cities with ease and comfort.",
                 "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?w=500&q=80",
-                screenWidth
+                screenWidth,
+                serviceType: 'intercity'
               ),
               _suggestionCard(
                 context,
@@ -434,7 +428,9 @@ class LandingScreen extends StatelessWidget {
                 "PREMIUM", 
                 "Top-rated drivers and luxury high-end cars.",
                 "https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?w=500&q=80",
-                screenWidth
+                screenWidth,
+                serviceType: 'rental',
+                vehicleType: 'Cab'
               ),
               _suggestionCard(
                 context,
@@ -442,7 +438,8 @@ class LandingScreen extends StatelessWidget {
                 "NIGHTLIFE", 
                 "Safe and reliable rides for your late night plans.",
                 "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500&q=80",
-                screenWidth
+                screenWidth,
+                serviceType: 'normal'
               ),
               _suggestionCard(
                 context,
@@ -450,7 +447,8 @@ class LandingScreen extends StatelessWidget {
                 "TRAVEL", 
                 "Explore unknown streets like a local with us.",
                 "https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?w=500&q=80",
-                screenWidth
+                screenWidth,
+                serviceType: 'normal'
               ),
             ],
           ),
@@ -459,11 +457,11 @@ class LandingScreen extends StatelessWidget {
     );
   }
 
-  Widget _suggestionCard(BuildContext context, String title, String tag, String description, String imgUrl, double screenWidth) {
+  Widget _suggestionCard(BuildContext context, String title, String tag, String description, String imgUrl, double screenWidth, {String? serviceType, String? vehicleType}) {
     final cardWidth = screenWidth > 600 ? 280.0 : 220.0;
     
     return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const HomeScreen())),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => HomeScreen(serviceType: serviceType, vehicleType: vehicleType))),
       child: Container(
         width: cardWidth,
         margin: const EdgeInsets.only(right: 20),
