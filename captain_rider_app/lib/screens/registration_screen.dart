@@ -43,6 +43,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   final _bankAccountController = TextEditingController();
   final _bankIfscController = TextEditingController();
   final _bankNameController = TextEditingController();
+  final _upiIdController = TextEditingController(); // Added
 
   final ImagePicker _picker = ImagePicker();
 
@@ -120,6 +121,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           'accountNumber': _bankAccountController.text,
           'ifscCode': _bankIfscController.text,
           'bankName': _bankNameController.text,
+          'upiId': _upiIdController.text, // Added UPI
         }
       });
 
@@ -296,6 +298,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         _buildTextField('IFSC Code', Icons.code, _bankIfscController),
         const SizedBox(height: 16),
         _buildTextField('Bank Name', Icons.account_balance_outlined, _bankNameController),
+        const SizedBox(height: 16),
+        _buildTextField('UPI ID (for instant pay)', Icons.qr_code_2_rounded, _upiIdController),
       ],
     );
   }

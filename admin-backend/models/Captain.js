@@ -22,6 +22,7 @@ const captainSchema = new mongoose.Schema({
         accountNumber: { type: String },
         ifscCode: { type: String },
         bankName: { type: String },
+        upiId: { type: String }
     },
     location: {
         type: { type: String, enum: ['Point'], default: 'Point' },
@@ -30,6 +31,21 @@ const captainSchema = new mongoose.Schema({
     lastLocationUpdate: { type: Date },
     rating: { type: Number, default: 5.0 },
     totalTrips: { type: Number, default: 0 },
+    totalEarnings: { type: Number, default: 0.0 },
+    walletBalance: { type: Number, default: 50.0 }, // Prepaid balance for commissions
+    numberOfReviews: { type: Number, default: 0 },
+
+    // Phase 2: Driver Management
+    availability: {
+        type: String,
+        enum: ['available', 'busy', 'offline'],
+        default: 'offline'
+    },
+    specializations: [{
+        type: String,
+        enum: ['city_expert', 'highway_specialist', 'luxury_service', 'budget_friendly', 'long_distance']
+    }],
+
     isOnline: { type: Boolean, default: false },
     status: { type: String, enum: ['active', 'suspended', 'pending', 'rejected'], default: 'pending' },
     createdAt: { type: Date, default: Date.now }

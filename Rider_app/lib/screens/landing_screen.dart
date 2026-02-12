@@ -6,6 +6,7 @@ import 'package:rider_app/providers/auth_provider.dart';
 import 'package:rider_app/screens/home_screen.dart';
 import 'package:rider_app/screens/safety_screen.dart';
 import 'package:rider_app/screens/services_screen.dart';
+import 'package:rider_app/screens/service_selection_screen.dart';
 
 class LandingScreen extends StatelessWidget {
   final VoidCallback? onProfileTap;
@@ -189,7 +190,7 @@ class LandingScreen extends StatelessWidget {
 
   Widget _buildSearchHero(BuildContext context, double padding) {
     return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const HomeScreen())),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ServiceSelectionScreen())),
       child: Container(
         margin: EdgeInsets.symmetric(horizontal: padding, vertical: 10),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),

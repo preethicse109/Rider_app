@@ -115,4 +115,13 @@ class ApiService {
       throw Exception('Failed to load reviews');
     }
   }
+
+  static Future<List<dynamic>> getCaptainRides(String captainId) async {
+    final response = await http.get(Uri.parse('$baseUrl/rides/captain/$captainId'));
+    if (response.statusCode == 200) {
+      return List<dynamic>.from(json.decode(response.body));
+    } else {
+      throw Exception('Failed to load rides');
+    }
+  }
 }

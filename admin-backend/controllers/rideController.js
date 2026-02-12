@@ -92,11 +92,22 @@ exports.updateRideStatus = async (req, res) => {
             { new: true }
         ).populate('rider').populate('captain');
 
-        // Logic for totalTrips increment on completion
+        // Logic for totalTrips and earnings increment on completion
         if (status === 'completed' && ride.status !== 'completed') {
             const currentCaptainId = updatedRide.captain?._id || ride.captain;
             if (currentCaptainId) {
-                await Captain.findByIdAndUpdate(currentCaptainId, { $inc: { totalTrips: 1 } });
+                const fareAmount = updatedRide.fare || ride.fare || 0;
+                const platformCommission = 0.10; // 10% platform fee
+                const commissionAmount = fareAmount * platformCommission;
+                const captainEarnings = fareAmount; // Captain gets full cash, commission is deducted from wallet
+
+                await Captain.findByIdAndUpdate(currentCaptainId, {
+                    $inc: {
+                        totalTrips: 1,
+                        totalEarnings: Number(captainEarnings.toFixed(2)),
+                        walletBalance: -Number(commissionAmount.toFixed(2)) // Deduct commission
+                    }
+                });
             }
         }
 
@@ -111,7 +122,10 @@ exports.updateRideStatus = async (req, res) => {
                 const ratings = captainRides.map(r => r.rating);
                 if (ratings.length > 0) {
                     const avg = ratings.reduce((a, b) => a + b, 0) / ratings.length;
-                    await Captain.findByIdAndUpdate(currentCaptainId, { rating: Number(avg.toFixed(1)) });
+                    await Captain.findByIdAndUpdate(currentCaptainId, {
+                        rating: Number(avg.toFixed(1)),
+                        $inc: { numberOfReviews: 1 }
+                    });
                 }
             }
         }
@@ -142,6 +156,17 @@ exports.getRiderRides = async (req, res) => {
     try {
         const rides = await Ride.find({ rider: req.params.riderId })
             .populate('captain')
+            .sort({ createdAt: -1 });
+        res.json(rides);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+};
+
+exports.getCaptainRides = async (req, res) => {
+    try {
+        const rides = await Ride.find({ captain: req.params.captainId })
+            .populate('rider')
             .sort({ createdAt: -1 });
         res.json(rides);
     } catch (err) {

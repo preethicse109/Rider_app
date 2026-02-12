@@ -1,12 +1,45 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../utils/app_colors.dart';
 import '../providers/captain_provider.dart';
 import 'login_screen.dart';
+import 'privacy_policy_screen.dart';
+import 'terms_conditions_screen.dart';
+import '../services/api_service.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  bool _hasRefreshed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshCaptainData();
+  }
+
+  Future<void> _refreshCaptainData() async {
+    if (_hasRefreshed) return;
+    _hasRefreshed = true;
+    
+    final provider = Provider.of<CaptainProvider>(context, listen: false);
+    if (provider.captain != null) {
+      try {
+        print('Fetching fresh captain data...');
+        final updatedData = await ApiService.getCaptainProfile(provider.captain!['_id']);
+        print('Received data - numberOfReviews: ${updatedData['numberOfReviews']}, rating: ${updatedData['rating']}');
+        await provider.updateCaptainData(updatedData);
+        print('Provider updated successfully');
+      } catch (e) {
+        print('Error refreshing captain data: $e');
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -82,8 +115,19 @@ class ProfileScreen extends StatelessWidget {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.star, color: Colors.amber, size: 14),
-                                  Text(' ${captain['rating'] ?? '5.0'}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                    const Icon(Icons.star, color: Colors.amber, size: 14),
+                                    const SizedBox(width: 4),
+                                    Builder(
+                                      builder: (context) {
+                                        final numReviews = captain['numberOfReviews'] ?? 0;
+                                        final rating = captain['rating'] ?? 5.0;
+                                        print('Profile - Reviews: $numReviews, Rating: $rating');
+                                        return Text(
+                                          numReviews > 0 ? '$rating ($numReviews)' : 'No Ratings Yet', 
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)
+                                        );
+                                      }
+                                    ),
                                 ],
                               ),
                             ),
@@ -113,6 +157,12 @@ class ProfileScreen extends StatelessWidget {
                       _buildDetailRow(Icons.numbers, 'Plate Number', vehicleInfo['plateNumber'] ?? 'N/A'),
                       const Divider(height: 32),
                       _buildDetailRow(Icons.category, 'Type', vehicleInfo['type'] ?? 'N/A'),
+                      
+                      // Also show UPI if available
+                      if (captain['bankDetails']?['upiId'] != null) ...[
+                         const Divider(height: 32),
+                         _buildDetailRow(Icons.qr_code, 'UPI ID', captain['bankDetails']['upiId']),
+                      ]
                     ],
                   ),
                 ),
@@ -127,6 +177,24 @@ class ProfileScreen extends StatelessWidget {
                     children: [
                       _buildOptionTile(Icons.history, 'Trip History', 'View your past earnings', () {}),
                       _buildOptionTile(Icons.security, 'Security', 'Change password, 2FA', () {}),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+
+                // Legal Section
+                _buildSectionHeader('Legal'),
+                const SizedBox(height: 12),
+                Container(
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+                  child: Column(
+                    children: [
+                      _buildOptionTile(Icons.description_outlined, 'Terms & Conditions', 'Our service usage agreement', () {
+                        Navigator.push(context, MaterialPageRoute(builder: (context) => const TermsConditionsScreen()));
+                      }),
+                      _buildOptionTile(Icons.privacy_tip_outlined, 'Privacy Policy', 'How we handle your data', () {
+                        Navigator.push(context, MaterialPageRoute(builder: (context) => const PrivacyPolicyScreen()));
+                      }),
                       _buildOptionTile(Icons.logout, 'Logout', 'Sign out of your account', () async {
                         await provider.logout();
                         if (context.mounted) {

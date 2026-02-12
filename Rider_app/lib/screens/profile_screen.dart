@@ -8,16 +8,52 @@ import 'package:rider_app/screens/privacy_policy_screen.dart';
 import 'package:rider_app/screens/terms_conditions_screen.dart';
 import 'package:rider_app/screens/activity_screen.dart';
 import 'package:rider_app/screens/add_place_screen.dart';
+import 'package:rider_app/services/api_service.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  int _tripCount = 0;
+  bool _isLoadingTrips = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchTripCount();
+  }
+
+  Future<void> _fetchTripCount() async {
+    try {
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      final userId = authProvider.user?['_id'];
+      if (userId != null) {
+        final rides = await ApiService.getRiderRides(userId);
+        if (mounted) {
+          setState(() {
+            _tripCount = rides.length;
+            _isLoadingTrips = false;
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoadingTrips = false;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
     final user = authProvider.user;
     final userName = user?['name'] ?? 'Guest User';
-    final userEmail = user?['email'] ?? 'No email associated';
     final userPhone = user?['phone'] ?? 'No phone number';
     final profileImg = user?['profileImage'] ?? "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200";
 
@@ -36,33 +72,43 @@ class ProfileScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: Column(
-          children: [
-            const SizedBox(height: 10),
-            _buildProfileHeader(userName, userPhone, profileImg),
-            const SizedBox(height: 25),
-            _buildStatsGrid(context, user),
-            const SizedBox(height: 30),
-            _buildSectionHeader("Favorites"),
-            _buildMenuCard([
-              _menuItem(context, icon: Icons.bookmark_rounded, title: "Saved Places", subtitle: "Manage home, work & others", color: Colors.pinkAccent, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const AddPlaceScreen()))),
-              _menuItem(context, icon: Icons.notifications_active_rounded, title: "Notifications", subtitle: "Promos & trip updates", color: Colors.orange),
-            ]),
-            const SizedBox(height: 25),
-            _buildSectionHeader("Financials"),
-            _buildMenuCard([
-              _menuItem(context, icon: Icons.account_balance_wallet_rounded, title: "Wallet", subtitle: "Balance, payment methods", color: Colors.green, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const WalletScreen()))),
-              _menuItem(context, icon: Icons.local_offer_rounded, title: "Promos", subtitle: "Coupons & referral codes", color: Colors.purple),
-            ]),
-            const SizedBox(height: 40),
-            _buildLogoutButton(context, authProvider),
-            const SizedBox(height: 50),
-            const Text("Version 1.0.2 • Build 45", style: TextStyle(color: Colors.grey, fontSize: 11)),
-            const SizedBox(height: 100),
-          ],
+      body: RefreshIndicator(
+        onRefresh: _fetchTripCount,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Column(
+            children: [
+              const SizedBox(height: 10),
+              _buildProfileHeader(userName, userPhone, profileImg),
+              const SizedBox(height: 25),
+              _buildStatsGrid(),
+              const SizedBox(height: 30),
+              _buildSectionHeader("Favorites"),
+              _buildMenuCard([
+                _menuItem(context, icon: Icons.bookmark_rounded, title: "Saved Places", subtitle: "Manage home, work & others", color: Colors.pinkAccent, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const AddPlaceScreen()))),
+                _menuItem(context, icon: Icons.notifications_active_rounded, title: "Notifications", subtitle: "Promos & trip updates", color: Colors.orange),
+              ]),
+              const SizedBox(height: 25),
+              _buildSectionHeader("Financials"),
+              _buildMenuCard([
+                _menuItem(context, icon: Icons.account_balance_wallet_rounded, title: "Wallet", subtitle: "Balance, payment methods", color: Colors.green, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const WalletScreen()))),
+                _menuItem(context, icon: Icons.local_offer_rounded, title: "Promos", subtitle: "Coupons & referral codes", color: Colors.purple),
+              ]),
+              const SizedBox(height: 25),
+              _buildSectionHeader("About & Safety"),
+              _buildMenuCard([
+                 _menuItem(context, icon: Icons.security_rounded, title: "Privacy Policy", subtitle: "Your data is safe with us", color: Colors.blue, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const PrivacyPolicyScreen()))),
+                 _menuItem(context, icon: Icons.description_rounded, title: "Terms & Conditions", subtitle: "The fine print", color: Colors.blueGrey, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const TermsConditionsScreen()))),
+                 _menuItem(context, icon: Icons.history_rounded, title: "Ride History", subtitle: "View past trips", color: Colors.blueAccent, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ActivityScreen()))),
+              ]),
+              const SizedBox(height: 40),
+              _buildLogoutButton(context, authProvider),
+              const SizedBox(height: 50),
+              const Text("Version 1.0.2 • Build 45", style: TextStyle(color: Colors.grey, fontSize: 11)),
+              const SizedBox(height: 100),
+            ],
+          ),
         ),
       ),
     );
@@ -97,20 +143,22 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildStatsGrid(BuildContext context, Map<String, dynamic>? user) {
-    final trips = user?['totalTrips']?.toString() ?? '0';
-    final rating = user?['rating']?.toString() ?? '5.0';
-    
+  Widget _buildStatsGrid() {
     return Row(
       children: [
-        Expanded(child: _statCard(context, trips, "Trips", Icons.directions_car_filled_rounded, Colors.blueAccent)),
-        const SizedBox(width: 15),
-        Expanded(child: _statCard(context, rating, "Rating", Icons.star_rounded, Colors.amber)),
+        Expanded(
+          child: _statCard(
+            _isLoadingTrips ? "..." : _tripCount.toString(), 
+            "Total Trips", 
+            Icons.directions_car_filled_rounded, 
+            Colors.blueAccent
+          )
+        ),
       ],
     );
   }
 
-  Widget _statCard(BuildContext context, String value, String label, IconData icon, Color color) {
+  Widget _statCard(String value, String label, IconData icon, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 15),
       decoration: BoxDecoration(
@@ -131,7 +179,7 @@ class ProfileScreen extends StatelessWidget {
 
   Widget _buildSectionHeader(String title) {
     return Padding(
-      padding: const EdgeInsets.only(left: 10, bottom: 10),
+      padding: const EdgeInsets.only(left: 10, bottom: 10, top: 10),
       child: Align(
         alignment: Alignment.centerLeft,
         child: Text(title.toUpperCase(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1.2)),

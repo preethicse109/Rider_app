@@ -9,6 +9,11 @@ import 'profile_screen.dart';
 import 'earnings_screen.dart';
 import 'login_screen.dart';
 import '../services/api_service.dart';
+import 'ride_history_screen.dart';
+import 'documents_screen.dart';
+import 'settings_screen.dart';
+import 'help_screen.dart';
+import 'qr_code_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -285,7 +290,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        _buildStatColumn('EARNINGS', '₹1,250'), // Keep hardcoded for now or add to provider
+                        _buildStatColumn('EARNINGS', '₹${(captain?['totalEarnings'] ?? 0).toStringAsFixed(2)}'),
                         const SizedBox(height: 40, child: VerticalDivider()),
                         _buildStatColumn('TRIPS', '${captain?['totalTrips'] ?? '0'}'),
                         const SizedBox(height: 40, child: VerticalDivider()),
@@ -436,8 +441,11 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           UserAccountsDrawerHeader(
             decoration: const BoxDecoration(color: AppColors.primary),
-            currentAccountPicture: const CircleAvatar(
-              backgroundImage: NetworkImage('https://i.pravatar.cc/150?u=captain'),
+            currentAccountPicture: CircleAvatar(
+              backgroundImage: captain?['profileImage'] != null 
+                  ? NetworkImage(captain!['profileImage']) 
+                  : const NetworkImage('https://i.pravatar.cc/150?u=captain'),
+              child: captain?['profileImage'] == null ? const Icon(Icons.person, size: 40, color: Colors.white) : null,
             ),
             accountName: Text(captain?['name'] ?? 'Captain', style: const TextStyle(fontWeight: FontWeight.bold)),
             accountEmail: Text(captain?['phone'] ?? ''),
@@ -447,10 +455,7 @@ class _HomeScreenState extends State<HomeScreen> {
             title: const Text('My Profile'),
             onTap: () {
               Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const ProfileScreen()),
-              );
+              Navigator.push(context, MaterialPageRoute(builder: (context) => const ProfileScreen()));
             },
           ),
           ListTile(
@@ -458,32 +463,49 @@ class _HomeScreenState extends State<HomeScreen> {
             title: const Text('Earnings & Wallet'),
             onTap: () {
               Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const EarningsScreen()),
-              );
+              Navigator.push(context, MaterialPageRoute(builder: (context) => const EarningsScreen()));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.qr_code_2_rounded),
+            title: const Text('My QR Code'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (context) => const QRCodeScreen()));
             },
           ),
           ListTile(
             leading: const Icon(Icons.history),
             title: const Text('Ride History'),
-            onTap: () => Navigator.pop(context),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (context) => const RideHistoryScreen()));
+            },
           ),
           ListTile(
             leading: const Icon(Icons.document_scanner_outlined),
             title: const Text('Documents'),
-            onTap: () => Navigator.pop(context),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (context) => const DocumentsScreen()));
+            },
           ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.settings_outlined),
             title: const Text('Settings'),
-            onTap: () => Navigator.pop(context),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (context) => const SettingsScreen()));
+            },
           ),
           ListTile(
             leading: const Icon(Icons.help_outline),
             title: const Text('Help & Support'),
-            onTap: () => Navigator.pop(context),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (context) => const HelpSupportScreen()));
+            },
           ),
           const Spacer(),
           ListTile(
@@ -494,7 +516,7 @@ class _HomeScreenState extends State<HomeScreen> {
               await Provider.of<CaptainProvider>(context, listen: false).logout();
               if (context.mounted) {
                 Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (context) => LoginScreen()),
+                  MaterialPageRoute(builder: (context) => const LoginScreen()),
                   (route) => false,
                 );
               }
@@ -529,7 +551,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Rider: ${activeRide?['rider']?['name'] ?? 'Sarah Wilson'}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    Text('Rider: ${activeRide?['rider']?['name'] ?? 'Rider'}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     Text('${activeRide?['rider']?['rating'] ?? '4.8'} ★ | Cash Payment', style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
                   ],
                 ),
@@ -622,23 +644,28 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   LatLng _getLatLng(dynamic locationData) {
-    if (locationData == null) return _initialPosition;
-    
+    const fallback = LatLng(12.9716, 77.5946);
+    if (locationData == null || locationData is! Map) return fallback;
+
     // Handle GeoJSON
-    if (locationData is Map && locationData['coordinates'] is List) {
-       final coords = locationData['coordinates'];
-       return LatLng(coords[1].toDouble(), coords[0].toDouble());
+    if (locationData['coordinates'] is List && (locationData['coordinates'] as List).length >= 2) {
+       final coords = locationData['coordinates'] as List;
+       final lon = coords[0];
+       final lat = coords[1];
+       if (lon != null && lat != null) {
+         return LatLng((lat as num).toDouble(), (lon as num).toDouble());
+       }
     }
-    
-    // Handle old format
-    if (locationData is Map && locationData['latitude'] != null) {
+
+    // Handle legacy
+    if (locationData['latitude'] != null && locationData['longitude'] != null) {
       return LatLng(
-        (locationData['latitude'] as num).toDouble(), 
+        (locationData['latitude'] as num).toDouble(),
         (locationData['longitude'] as num).toDouble()
       );
     }
-    
-    return _initialPosition;
+
+    return fallback;
   }
 
   bool _isRequestShowing = false;
@@ -804,8 +831,8 @@ class RideRequestSheet extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               _buildInfoChip(Icons.currency_rupee, '₹${ride['fare'] ?? '0'}'),
-              _buildInfoChip(Icons.ads_click, '8.5 km'),
-              _buildInfoChip(Icons.timer_outlined, '15 min'),
+              _buildInfoChip(Icons.ads_click, ride['distance'] ?? '---'),
+              _buildInfoChip(Icons.timer_outlined, ride['duration'] ?? '---'),
             ],
           ),
           const SizedBox(height: 32),

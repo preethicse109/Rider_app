@@ -10,7 +10,6 @@ class RideTrackingScreen extends StatefulWidget {
   final Map<String, dynamic>? initialRideData;
 
   const RideTrackingScreen({super.key, required this.rideId, this.initialRideData});
-
   @override
   State<RideTrackingScreen> createState() => _RideTrackingScreenState();
 }
@@ -224,9 +223,17 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
                               Row(
                                 children: [
                                   const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
-                                  Text(" ${captain['rating'] ?? '5.0'} • ${vehicle?['plateNumber'] ?? ''} • ${vehicle?['model'] ?? ''}", style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                                  Text(
+                                    (captain['numberOfReviews'] ?? 0) > 0 
+                                      ? " ${captain['rating'] ?? '5.0'} (${captain['numberOfReviews']})"
+                                      : " New", 
+                                    style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text("• ${captain['totalTrips'] ?? '0'} trips", style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
                                 ],
                               ),
+                              Text("${vehicle?['model'] ?? ''} • ${vehicle?['plateNumber'] ?? ''}", style: const TextStyle(color: Colors.grey, fontSize: 13)),
                             ],
                           ),
                         ),
@@ -279,20 +286,28 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
   }
   
   LatLng _getLatLng(dynamic locationData) {
-    if (locationData == null) return const LatLng(12.9716, 77.5946);
+    const fallback = LatLng(12.9716, 77.5946);
+    if (locationData == null || locationData is! Map) return fallback;
     
     // Handle GeoJSON
-    if (locationData is Map && locationData['coordinates'] is List) {
-       final coords = locationData['coordinates'];
-       return LatLng(coords[1].toDouble(), coords[0].toDouble());
+    if (locationData['coordinates'] is List && (locationData['coordinates'] as List).length >= 2) {
+       final coords = locationData['coordinates'] as List;
+       final lon = coords[0];
+       final lat = coords[1];
+       if (lon != null && lat != null) {
+         return LatLng((lat as num).toDouble(), (lon as num).toDouble());
+       }
     }
     
     // Handle legacy
-    if (locationData is Map && locationData['latitude'] != null) {
-      return LatLng(locationData['latitude'].toDouble(), locationData['longitude'].toDouble());
+    if (locationData['latitude'] != null && locationData['longitude'] != null) {
+      return LatLng(
+        (locationData['latitude'] as num).toDouble(), 
+        (locationData['longitude'] as num).toDouble()
+      );
     }
     
-    return const LatLng(12.9716, 77.5946);
+    return fallback;
   }
 
   void _showReviewDialog() {

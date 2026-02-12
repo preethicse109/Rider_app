@@ -15,7 +15,15 @@ import 'dart:math';
 
 class HomeScreen extends StatefulWidget {
   final String? initialDestination;
-  const HomeScreen({super.key, this.initialDestination});
+  final String? serviceType; // 'acting_driver' or 'rental'
+  final String? vehicleType; // 'Bike', 'Auto', 'Car'
+  
+  const HomeScreen({
+    super.key, 
+    this.initialDestination,
+    this.serviceType,
+    this.vehicleType,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -165,6 +173,14 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       final fareStr = _selectedPrice?.replaceAll('₹', '') ?? '0';
       final fare = int.tryParse(fareStr) ?? 0;
 
+      final double distanceKm = _calculateDistance(
+        _currentLocation?.latitude ?? 12.9716, 
+        _currentLocation?.longitude ?? 77.5946,
+        _center.latitude,
+        _center.longitude
+      );
+      final int durationMin = (distanceKm * 2.5).round() + 5; // Simple estimate: 2.5 min/km + 5 min buffer
+
       final rideData = {
         'rider': riderId,
         'pickupLocation': {
@@ -178,6 +194,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           'longitude': _center.longitude,
         },
         'fare': fare,
+        'distance': "${distanceKm.toStringAsFixed(1)} km",
+        'duration': "$durationMin min",
         'status': 'requested',
       };
 
@@ -201,6 +219,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  double _calculateDistance(double lat1, double lon1, double lat2, double lon2) {
+    var p = 0.017453292519943295;
+    var c = cos;
+    var a = 0.5 - c((lat2 - lat1) * p) / 2 + 
+          c(lat1 * p) * c(lat2 * p) * 
+          (1 - c((lon2 - lon1) * p)) / 2;
+    return 12742 * asin(sqrt(a));
   }
 
   @override
