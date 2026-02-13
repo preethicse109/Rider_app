@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
@@ -92,10 +93,23 @@ class _HomeScreenState extends State<HomeScreen> {
       // Sync location to backend so rider can see it
       final provider = Provider.of<CaptainProvider>(context, listen: false);
       final captainId = provider.captain?['_id'];
-      final vehicleType = provider.primaryVehicleType; // Now handles acting driver serviceType
+      final String? vehicleType = provider.primaryVehicleType; // Can be 'Car' even for rentals
+      final List<dynamic> types = provider.captain?['captainTypes'] ?? [];
       
+      String? serviceTypeFilter;
+      if (types.contains('rental_only') && !types.contains('acting_driver') && !types.contains('acting_driver_self_vehicle')) {
+        serviceTypeFilter = 'rental';
+      } else if (types.contains('acting_driver') || types.contains('acting_driver_self_vehicle')) {
+        // Acting drivers specifically want acting requests, unless they toggle?
+        // Assuming 'acting_driver' requests.
+        // If they are generic drivers, serviceType might be null?
+        // Let's rely on what we set in profile.
+        // Actually, for Acting Drivers, we should prioritize `acting_driver` serviceType matching.
+        serviceTypeFilter = 'acting_driver';
+      }
+
       if (captainId != null) {
-        // Run in background
+        // ... location update ...
         ApiService.updateCaptainStatus(captainId, {
           'location': {
             'type': 'Point',
@@ -104,7 +118,7 @@ class _HomeScreenState extends State<HomeScreen> {
         }).catchError((e) => debugPrint("Loc update failed: $e"));
       }
  
-      if (vehicleType == null) {
+      if (vehicleType == null && serviceTypeFilter == null) {
         debugPrint("No vehicle/service type found for captain. Skipping ride fetch.");
         return;
       }
@@ -114,6 +128,7 @@ class _HomeScreenState extends State<HomeScreen> {
             lat: position.latitude, 
             lon: position.longitude,
             vehicleType: vehicleType,
+            serviceType: serviceTypeFilter,
         );
         
         // Filter for requested rides with no captain assigned
@@ -122,7 +137,7 @@ class _HomeScreenState extends State<HomeScreen> {
            // Double check vehicle type match client side
            String reqType = r['vehicleType'] ?? '';
            if (reqType == 'Cab') reqType = 'Car';
-           String myType = vehicleType;
+           String myType = vehicleType ?? '';
            if (myType == 'Cab') myType = 'Car';
            
            bool typeMatch = reqType == myType;
@@ -405,14 +420,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildBody(Map<String, dynamic>? captain) {
-    bool hasDriverRole = _hasRole(captain, ['acting_driver', 'acting_driver_self_vehicle']);
     bool hasRentalRole = _hasRole(captain, ['rental_only']);
-
-    if (hasDriverRole && hasRentalRole) {
-      return _selectedIndex == 0 ? _buildMapStack(captain) : const RentalManagementScreen();
-    } else if (hasRentalRole && !hasDriverRole) {
-      return const RentalManagementScreen();
+    
+    // If user is on the Rentals tab (index 1), show Rental Management
+    if (_selectedIndex == 1) {
+       return const RentalManagementScreen();
     }
+    
+    // Default: Show Map (Home)
     return _buildMapStack(captain);
   }
 
@@ -423,10 +438,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget? _buildBottomNav(Map<String, dynamic>? captain) {
-    bool hasDriverRole = _hasRole(captain, ['acting_driver', 'acting_driver_self_vehicle']);
+    // Show navigation if captain has Rental capability (so they can access Rental tab)
     bool hasRentalRole = _hasRole(captain, ['rental_only']);
+    bool hasDriverRole = _hasRole(captain, ['acting_driver', 'acting_driver_self_vehicle']);
 
-    if (hasDriverRole && hasRentalRole) {
+    // If they have rental role (even if pure rental), show tabs so they can access Map + Rentals
+    // "show my vehicle in separate page that has named as rent next to map"
+    if (hasRentalRole) {
       return Container(
         decoration: BoxDecoration(
           color: Colors.white,
@@ -440,14 +458,16 @@ class _HomeScreenState extends State<HomeScreen> {
           backgroundColor: Colors.white,
           elevation: 0,
           type: BottomNavigationBarType.fixed,
-          items: const [
-            BottomNavigationBarItem(icon: Icon(Icons.drive_eta), label: 'Drive'),
-            BottomNavigationBarItem(icon: Icon(Icons.car_rental), label: 'Rentals'),
+          items: [
+            const BottomNavigationBarItem(icon: Icon(Icons.map), label: 'Map'),
+            // If they are also a driver, maybe call it 'Drive'? But 'Map' covers both.
+            // User specifically asked for "Rent" next to "Map".
+            const BottomNavigationBarItem(icon: Icon(Icons.car_rental), label: 'Rent'),
           ],
         ),
       );
     }
-    return null;
+    return null; // No tabs for pure acting drivers (just Map)
   }
 
   Widget _buildVerificationOverlay(Map<String, dynamic> captain) {
@@ -536,10 +556,8 @@ class _HomeScreenState extends State<HomeScreen> {
           UserAccountsDrawerHeader(
             decoration: const BoxDecoration(color: AppColors.primary),
             currentAccountPicture: CircleAvatar(
-              backgroundImage: captain?['profileImage'] != null 
-                  ? NetworkImage(captain!['profileImage']) 
-                  : const NetworkImage('https://i.pravatar.cc/150?u=captain'),
-              child: captain?['profileImage'] == null ? const Icon(Icons.person, size: 40, color: Colors.white) : null,
+              backgroundImage: _getProfileImageProvider(captain?['profileImage']),
+              child: captain?['profileImage'] == null || captain!['profileImage'] == '[IMAGE]' ? const Icon(Icons.person, size: 40, color: Colors.white) : null,
             ),
             accountName: Text(captain?['name'] ?? 'Captain', style: const TextStyle(fontWeight: FontWeight.bold)),
             accountEmail: Text(captain?['phone'] ?? ''),
@@ -638,7 +656,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               CircleAvatar(
                 radius: 24,
-                backgroundImage: NetworkImage(activeRide?['rider']?['profileImage'] ?? 'https://i.pravatar.cc/150?u=rider'),
+                backgroundImage: _getProfileImageProvider(activeRide?['rider']?['profileImage']),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -760,6 +778,23 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     return fallback;
+  }
+
+  ImageProvider _getProfileImageProvider(String? source) {
+    const fallback = NetworkImage('https://cdn-icons-png.flaticon.com/512/3135/3135715.png'); // Generic person
+    if (source == null || source.isEmpty || source == '[IMAGE]') {
+      return fallback;
+    }
+    try {
+      if (source.startsWith('http')) {
+        return NetworkImage(source);
+      }
+      final clean = source.split(',').last.replaceAll('\n', '').trim();
+      return MemoryImage(base64Decode(clean));
+    } catch (e) {
+      debugPrint("Image decode error: $e");
+      return fallback;
+    }
   }
 
   bool _isRequestShowing = false;

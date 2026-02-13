@@ -17,6 +17,12 @@ exports.getAllRides = async (req, res) => {
             }
         }
 
+        // Filter by serviceType (acting_driver, rental)
+        const { serviceType } = req.query;
+        if (serviceType) {
+            query.serviceType = serviceType;
+        }
+
         if (lat && lon) {
             query.pickupLocation = {
                 $near: {

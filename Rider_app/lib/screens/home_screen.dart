@@ -647,6 +647,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         'distance': "${distanceKm.toStringAsFixed(1)} km",
         'duration': "$durationMin min",
         'vehicleType': _selectedRideType == 'Cab' ? 'Car' : _selectedRideType,
+        'serviceType': widget.serviceType, // Add service type (e.g. acting_driver, rental)
         'status': 'requested',
       };
 

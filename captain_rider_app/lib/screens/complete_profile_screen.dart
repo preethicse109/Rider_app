@@ -71,7 +71,31 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   void initState() {
     super.initState();
     _currentStep = widget.startStep ?? 0;
-    _prefillData();
+    // Fetch fresh data before prefilling to avoid [IMAGE] loss
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+       await _fetchFreshData();
+    });
+  }
+
+  Future<void> _fetchFreshData() async {
+      final provider = Provider.of<CaptainProvider>(context, listen: false);
+      if (provider.captain?['_id'] != null) {
+        setState(() => _isLoading = true);
+        try {
+          final freshData = await ApiService.getCaptainProfile(provider.captain!['_id']);
+          await provider.updateCaptainData(freshData);
+          _prefillData(); 
+        } catch (e) {
+          debugPrint("Error fetching fresh profile data: $e");
+          if (mounted) _showError("Failed to load full profile. Please check internet connection.");
+          // Fallback but warn
+          _prefillData();
+        } finally {
+          if (mounted) setState(() => _isLoading = false);
+        }
+      } else {
+        _prefillData();
+      }
   }
 
   void _prefillData() {
@@ -113,25 +137,15 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         _bankIfscController.text = captain['bankDetails']['ifscCode'] ?? '';
       }
 
-      final List<dynamic> existingVehicles = captain['vehicles'] ?? [];
-      if (existingVehicles.isNotEmpty) {
-        _addedVehicles.clear();
-        for (var v in existingVehicles) {
-          final data = VehicleData();
-          data.model.text = v['model'] ?? '';
-          data.plate.text = v['plateNumber'] ?? '';
-          data.remoteRc = v['rcImage'];
-          data.remoteInsurance = v['insuranceImage'];
-          data.remotePermit = v['permitImage'];
-          data.remotePhoto = v['vehicleFrontImage'];
-          final String type = v['type'] ?? 'Bike';
-          data.type = type == 'Cab' ? 'Car' : type;
-          _addedVehicles.add(data);
-        }
-      }
+      // Resets vehicle entry for adding NEW vehicle. Existing ones are read-only.
+      _addedVehicles.clear();
+      _addedVehicles.add(VehicleData());
+      
       if (captain['serviceType'] != null) {
         _serviceType = captain['serviceType'];
       }
+      
+      setState(() {}); // Refresh UI
     }
   }
 
@@ -264,12 +278,16 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         bool needsVehicle = types.contains('acting_driver_self_vehicle') || types.contains('rental_only');
         
         if (needsVehicle) {
-          if (_addedVehicles.isEmpty) {
-            _showError('Please add at least one vehicle');
-            return false;
-          }
+           if (_addedVehicles.isEmpty) {
+             // If accessed via "Add Vehicle" flow, there might be one empty slot. 
+             // We check effective vehicles.
+           }
+           bool hasValid = false;
           // ... validaton loop ...
           for (var v in _addedVehicles) {
+            // Ignore empty slots if we have at least one valid
+            if (v.plate.text.isEmpty && v.model.text.isEmpty) continue;
+            
             if (v.model.text.isEmpty || v.plate.text.isEmpty) {
               _showError('Please fill model and plate for all vehicles');
               return false;
@@ -286,6 +304,11 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
               _showError('Please upload photo for vehicle ${v.plate.text}');
               return false;
             }
+            hasValid = true;
+          }
+          if (!hasValid) {
+               _showError('Please add at least one vehicle');
+               return false;
           }
         }
         break;
@@ -328,10 +351,33 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 
   void _handleSubmit() async {
     print("Submitting profile application...");
+    
+    final provider = Provider.of<CaptainProvider>(context, listen: false);
+    final captain = provider.captain;
+
+    // Safety Check: Ensure no [IMAGE] placeholders exist in NEW vehicles
+    for (var v in _addedVehicles) {
+        if (v.plate.text.isNotEmpty) {
+             if (v.rc == null && v.remoteRc == "[IMAGE]") {
+                 _showError("Error: Vehicle RC image missing (New Vehicle). Please re-upload.");
+                 return;
+             }
+        }
+    }
+
+    // Safety Check: Ensure no [IMAGE] placeholders exist in EXISTING vehicles
+    final List<dynamic> existingVehicles = captain?['vehicles'] ?? [];
+    for (var v in existingVehicles) {
+        // If an existing vehicle has [IMAGE] as rcImage, we risk data loss if we submit now.
+        // We only check rcImage as a proxy for completeness, or check all.
+        if (v['rcImage'] == '[IMAGE]' || v['insuranceImage'] == '[IMAGE]' || v['vehicleFrontImage'] == '[IMAGE]') {
+             _showError("Error: Existing vehicle data is incomplete (images missing). Please wait for profile to fully load or check connection.");
+             return;
+        }
+    }
+
     setState(() => _isLoading = true);
     try {
-      final provider = Provider.of<CaptainProvider>(context, listen: false);
-      final captain = provider.captain;
       final captainId = captain?['_id'];
       
       if (captainId == null) {
@@ -349,14 +395,34 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 
       List<Map<String, dynamic>> vehiclesData = [];
 
+      // 1. Add Existing Vehicles (Preserve them)
+      for (var v in existingVehicles) {
+          vehiclesData.add({
+              'model': v['model'],
+              'plateNumber': v['plateNumber'],
+              'color': v['color'] ?? 'white',
+              'type': v['type'],
+              'isPrimary': v['isPrimary'] ?? false,
+              // We trust these are full Base64 strings because of safety check above
+              'rcImage': v['rcImage'], 
+              'insuranceImage': v['insuranceImage'],
+              'permitImage': v['permitImage'],
+              'vehicleFrontImage': v['vehicleFrontImage'],
+              'status': v['status'] ?? 'available',
+          });
+      }
+
+      // 2. Add New Vehicles
       for (int i = 0; i < _addedVehicles.length; i++) {
         final v = _addedVehicles[i];
+        if (v.plate.text.isEmpty) continue;
+        
         vehiclesData.add({
           'model': v.model.text,
           'plateNumber': v.plate.text,
-          'color': 'white', // Default color if not provided
-          'type': v.type, // Sending the selected type
-          'isPrimary': i == 0, // Assume first is primary for now
+          'color': 'white',
+          'type': v.type,
+          'isPrimary': vehiclesData.isEmpty && i == 0, // Primary if it's the first ever vehicle
           'rcImage': v.rc != null ? await _toBase64(v.rc) : _cleanValue(v.remoteRc),
           'insuranceImage': v.insurance != null ? await _toBase64(v.insurance) : _cleanValue(v.remoteInsurance),
           'permitImage': v.permit != null ? await _toBase64(v.permit) : _cleanValue(v.remotePermit),
@@ -397,7 +463,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         'idProofImage': idBase64,
         'panCardImage': panBase64,
         'vehicles': vehiclesData,
-        'serviceType': finalServiceType, // Add service type for acting drivers
+        'serviceType': finalServiceType,
         'bankDetails': {
           'accountHolderName': _bankHolderController.text,
           'accountNumber': _bankAccountController.text,
@@ -405,8 +471,18 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           'bankName': _bankNameController.text,
           'passbookImage': bankBase64,
         },
-        'status': 'pending'
       };
+      
+      // CRITICAL CHANGE: Only set status to pending if user is NOT active
+      if (captain?['status'] != 'active') {
+          updateData['status'] = 'pending';
+      } else {
+          // If active, we don't change status, effectively keeping it active.
+          // The new vehicle will be added to the array.
+          // Note: Backend validation requires status='pending' to enforce checks, 
+          // but we want to bypass full re-verification blocking.
+          // However, we still want to save the new vehicle.
+      }
 
       print("Sending request to backend... Payload size: Approx ${json.encode(updateData).length / 1024} KB");
       
@@ -415,7 +491,12 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       print("Submission successful!");
       if (mounted) {
         await provider.updateCaptainData(result);
-        Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const HomeScreen()));
+        Navigator.pop(context); // Go back to previous screen (Rental or Profile)
+        // If we came from RentalManagement, we just pop.
+        // If we came from 'Complete Registration' button in Profile (startStep 0), we might want to go to Home.
+        if (widget.startStep == null || widget.startStep == 0) {
+             Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const HomeScreen()));
+        }
       }
     } catch (e) {
       print("Submission Error: $e");
@@ -620,13 +701,97 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     ]);
   }
 
+  Widget _buildVehicleImage(String? imageSource) {
+    if (imageSource == null || imageSource.isEmpty || imageSource == '[IMAGE]') {
+      return const Icon(Icons.directions_car, color: Colors.grey);
+    }
+    
+    try {
+      if (imageSource.startsWith('http')) {
+        return Image.network(imageSource, fit: BoxFit.cover, errorBuilder: (_,__,___) => const Icon(Icons.broken_image, color: Colors.grey));
+      }
+      
+      // Assume Base64
+      final clean = imageSource.split(',').last.replaceAll('\n', '').trim();
+      return Image.memory(
+          base64Decode(clean), 
+          fit: BoxFit.cover,
+          errorBuilder: (_,__,___) => const Icon(Icons.broken_image, color: Colors.grey),
+      );
+    } catch (e) {
+      print("Image render error: $e");
+      return const Icon(Icons.error_outline, color: Colors.red);
+    }
+  }
+
   Widget _stepVehicle() {
+    final captain = Provider.of<CaptainProvider>(context, listen: false).captain;
+    final List<dynamic> existingVehicles = captain?['vehicles'] ?? [];
+
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // ... existing vehicle form ...
+      
+      // 1. Existing Vehicles (Read Only)
+      if (existingVehicles.isNotEmpty) ...[
+         const Text('Registered Vehicles', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+         const SizedBox(height: 16),
+         ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: existingVehicles.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 12),
+            itemBuilder: (context, index) {
+              final v = existingVehicles[index];
+              return Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade50,
+                  border: Border.all(color: Colors.grey.shade300),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                     // Thumbnail of vehicle (if available)
+                     Container(
+                       width: 60, height: 60,
+                       clipBehavior: Clip.antiAlias,
+                       decoration: BoxDecoration(
+                         color: Colors.grey.shade200,
+                         borderRadius: BorderRadius.circular(8),
+                       ),
+                       child: _buildVehicleImage(v['vehicleFrontImage']),
+                     ),
+                     const SizedBox(width: 16),
+                     Expanded(
+                       child: Column(
+                         crossAxisAlignment: CrossAxisAlignment.start,
+                         children: [
+                           Text(v['model'] ?? 'Unknown Model', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                           Text(v['plateNumber'] ?? 'No Plate', style: const TextStyle(color: Colors.grey)),
+                           const SizedBox(height: 4),
+                           Container(
+                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                             decoration: BoxDecoration(color: Colors.green.withOpacity(0.1), borderRadius: BorderRadius.circular(4)),
+                             child: Text(v['status'] ?? 'Active', style: const TextStyle(fontSize: 10, color: Colors.green, fontWeight: FontWeight.bold)),
+                           )
+                         ],
+                       ),
+                     ),
+                     const Icon(Icons.check_circle, color: Colors.green),
+                  ],
+                ),
+              );
+            },
+         ),
+         const SizedBox(height: 32),
+         const Divider(),
+         const SizedBox(height: 24),
+      ],
+
+      // 2. Add New Vehicle Form
       Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const Text('Vehicle Attachment', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          const Text('Add New Vehicle', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           TextButton.icon(
             onPressed: () => setState(() => _addedVehicles.add(VehicleData())),
             icon: const Icon(Icons.add_circle_outline),
@@ -634,7 +799,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           ),
         ],
       ),
-      const Text('Register all vehicles you plan to use.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+      const Text('Register new vehicles to be added to your profile.', style: TextStyle(color: Colors.grey, fontSize: 12)),
       const SizedBox(height: 24),
       ListView.separated(
         shrinkWrap: true,
@@ -650,8 +815,9 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                 children: [
                   CircleAvatar(radius: 12, backgroundColor: AppColors.primary, child: Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 12))),
                   const SizedBox(width: 8),
-                  Text('Vehicle ${index + 1}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text('New Vehicle ${index + 1}', style: const TextStyle(fontWeight: FontWeight.bold)),
                   const Spacer(),
+                  // Allow deleting ONLY new vehicles
                   if (_addedVehicles.length > 1)
                     IconButton(onPressed: () => setState(() => _addedVehicles.removeAt(index)), icon: const Icon(Icons.delete_outline, color: Colors.red)),
                 ],

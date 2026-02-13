@@ -11,6 +11,7 @@ import 'earnings_screen.dart';
 import 'ride_history_screen.dart';
 import 'qr_code_screen.dart';
 import 'package:intl/intl.dart';
+import 'dart:convert';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -122,10 +123,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     shape: BoxShape.circle,
                                     color: AppColors.primary.withOpacity(0.1),
                                     image: DecorationImage(
-                                      image: captain['profileImage'] != null 
-                                        ? NetworkImage(captain['profileImage']) 
-                                        : const NetworkImage('https://cdn-icons-png.flaticon.com/512/3135/3135715.png'),
+                                      image: _getProfileImageProvider(captain['profileImage']),
                                       fit: BoxFit.cover,
+                                      onError: (_, __) {},
                                     ),
                                   ),
                                 ),
@@ -185,6 +185,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                    style: ElevatedButton.styleFrom(backgroundColor: Colors.orange, minimumSize: const Size(80, 40), padding: const EdgeInsets.symmetric(horizontal: 12)),
                                    child: const Text("Finish", style: TextStyle(fontSize: 12)),
                                  ),
+                               ],
+                             ),
+                           ),
+                        ] else if (captain['status'] == 'pending') ...[
+                           const SizedBox(height: 20),
+                           Container(
+                             padding: const EdgeInsets.all(16),
+                             decoration: BoxDecoration(color: Colors.blue.withOpacity(0.1), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.blue.withOpacity(0.3))),
+                             child: Row(
+                               children: [
+                                 const Icon(Icons.verified_user_outlined, color: Colors.blue),
+                                 const SizedBox(width: 12),
+                                 const Expanded(child: Text("Verification Pending. You can receive rides once approved.", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold))),
                                ],
                              ),
                            ),
@@ -576,5 +589,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
     bool hasActing = types.contains('acting_driver');
     bool hasOwnership = types.contains('acting_driver_self_vehicle') || types.contains('rental_only');
     return hasActing && !hasOwnership;
+  }
+
+  ImageProvider _getProfileImageProvider(String? source) {
+    if (source == null || source.isEmpty || source == '[IMAGE]') {
+      return const NetworkImage('https://cdn-icons-png.flaticon.com/512/3135/3135715.png');
+    }
+    try {
+      if (source.startsWith('http')) {
+        return NetworkImage(source);
+      }
+      final clean = source.split(',').last.replaceAll('\n', '').trim();
+      return MemoryImage(base64Decode(clean));
+    } catch (e) {
+      debugPrint("Profile image error: $e");
+      return const NetworkImage('https://cdn-icons-png.flaticon.com/512/3135/3135715.png');
+    }
   }
 }
