@@ -1,8 +1,10 @@
-
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:http/http.dart' as http;
 import '../services/api_service.dart';
 
 class RideTrackingScreen extends StatefulWidget {
@@ -10,25 +12,44 @@ class RideTrackingScreen extends StatefulWidget {
   final Map<String, dynamic>? initialRideData;
 
   const RideTrackingScreen({super.key, required this.rideId, this.initialRideData});
+
   @override
   State<RideTrackingScreen> createState() => _RideTrackingScreenState();
 }
 
-class _RideTrackingScreenState extends State<RideTrackingScreen> {
+class _RideTrackingScreenState extends State<RideTrackingScreen> with TickerProviderStateMixin {
   Map<String, dynamic>? _rideData;
   Timer? _pollTimer;
   bool _isLoading = true;
+  List<LatLng> _routePoints = [];
+  bool _isRouteFetching = false;
+  String _lastStatus = '';
+
+  // Animation controllers
+  late AnimationController _pulseController;
+  late Animation<double> _pulseAnimation;
 
   @override
   void initState() {
     super.initState();
     _rideData = widget.initialRideData;
+    
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    )..repeat();
+    
+    _pulseAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeOut),
+    );
+
     _startPolling();
   }
 
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _pulseController.dispose();
     super.dispose();
   }
 
@@ -42,61 +63,91 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
   Future<void> _fetchRideStatus() async {
     try {
       final ride = await ApiService.getRide(widget.rideId);
-      if (mounted) {
-        final oldStatus = _rideData?['status'];
-        setState(() {
-          _rideData = ride;
-          _isLoading = false;
-        });
+      if (!mounted) return;
 
-        if (ride['status'] == 'completed' && oldStatus != 'completed') {
-          _showReviewDialog();
+      final oldStatus = _rideData?['status'];
+      final newStatus = ride['status'];
+
+      setState(() {
+        _rideData = ride;
+        _isLoading = false;
+      });
+
+      // Handle Route Updates
+      final captain = ride['captain'];
+      final captainLoc = _getLatLng(captain?['location']);
+      final pickup = _getLatLng(ride['pickupLocation']);
+      final dest = _getLatLng(ride['destinationLocation']);
+
+      // Fetch route logic
+      if (newStatus != _lastStatus) {
+        if (newStatus == 'accepted' && captainLoc != null && pickup != null) {
+          _fetchRoute(captainLoc, pickup);
+        } else if (newStatus == 'on_trip' && pickup != null && dest != null) {
+          _fetchRoute(pickup, dest);
+          if (captainLoc != null) _fetchRoute(captainLoc, dest);
         }
+        _lastStatus = newStatus ?? '';
+      }
+
+      if (newStatus == 'completed' && oldStatus != 'completed') {
+        _showReviewDialog();
       }
     } catch (e) {
       debugPrint("Error fetching ride status: $e");
     }
   }
 
+  Future<void> _fetchRoute(LatLng start, LatLng end) async {
+    if (_isRouteFetching) return;
+    _isRouteFetching = true;
+    
+    final url = Uri.parse(
+        'https://router.project-osrm.org/route/v1/driving/${start.longitude},${start.latitude};${end.longitude},${end.latitude}?overview=full&geometries=geojson');
+
+    try {
+      final response = await http.get(url);
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        if (data['routes'].isNotEmpty) {
+          final geometry = data['routes'][0]['geometry'];
+          final coords = geometry['coordinates'] as List;
+          if (mounted) {
+            setState(() {
+              _routePoints = coords.map((c) => LatLng(c[1], c[0])).toList();
+            });
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint("Error fetching route: $e");
+    } finally {
+      _isRouteFetching = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading && _rideData == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(body: Center(child: CircularProgressIndicator(color: Colors.amber)));
     }
 
     final status = _rideData?['status'] ?? 'requested';
     final captain = _rideData?['captain'];
     final vehicle = captain?['vehicleInfo'];
     
-    // Extract locations
-    // Parse GeoJSON or old format
     final pickup = _getLatLng(_rideData?['pickupLocation']);
     final dest = _getLatLng(_rideData?['destinationLocation']);
     final captainLoc = _getLatLng(captain?['location']); 
 
-    // Use captain location if available, else pickup, else fallback
-    final driverLoc = captainLoc ?? pickup ?? const LatLng(12.9716, 77.5946); 
-
-    String statusText = "Looking for nearby captains...";
-    String statusSubtext = "Please wait";
-    Color statusColor = Colors.orange;
-
-    if (status == 'accepted') {
-      statusText = "Captain is on the way";
-      statusSubtext = "Arriving soon";
-      statusColor = Colors.blue;
-    } else if (status == 'arrived') {
-      statusText = "Captain has arrived";
-      statusSubtext = "Meet at pickup point";
-      statusColor = Colors.green;
-    } else if (status == 'on_trip') {
-      statusText = "Ride in Progress";
-      statusSubtext = "Heading to destination";
-      statusColor = Colors.blueAccent;
-    } else if (status == 'completed') {
-      statusText = "Ride Completed";
-      statusSubtext = "Thank you for riding!";
-      statusColor = Colors.green;
+    LatLng center = pickup ?? const LatLng(12.9716, 77.5946);
+    if (status == 'accepted' && captainLoc != null && pickup != null) {
+      center = LatLng(
+        (captainLoc.latitude + pickup.latitude) / 2,
+        (captainLoc.longitude + pickup.longitude) / 2,
+      );
+    } else if (status == 'on_trip' && captainLoc != null) {
+       center = captainLoc;
     }
 
     return Scaffold(
@@ -105,48 +156,61 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
           // 1. Live Map
           FlutterMap(
             options: MapOptions(
-              initialCenter: driverLoc,
-              initialZoom: 15.0,
+              initialCenter: center,
+              initialZoom: status == 'requested' ? 15.5 : 14.5,
+              interactionOptions: const InteractionOptions(flags: InteractiveFlag.all),
             ),
             children: [
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'com.example.rider_app',
               ),
+              PolylineLayer(
+                polylines: [
+                  Polyline(
+                    points: _routePoints,
+                    strokeWidth: 5.0,
+                    color: Colors.black, // Professional black route line
+                  ),
+                ],
+              ),
               MarkerLayer(
                 markers: [
                   if (captainLoc != null)
                     Marker(
                       point: captainLoc,
-                      width: 50,
-                      height: 50,
-                      child: const Icon(Icons.directions_car, color: Colors.blue, size: 40),
+                      width: 60,
+                      height: 60,
+                      child: _buildCustomMarker(Icons.directions_car_filled, Colors.black, Colors.white),
                     ),
                   if (pickup != null)
                     Marker(
                       point: pickup,
                       width: 50,
                       height: 50,
-                      child: const Icon(Icons.location_on, color: Colors.green, size: 40),
+                      child: _buildCustomMarker(Icons.my_location, Colors.green, Colors.white),
                     ),
                   if (dest != null)
                     Marker(
                       point: dest,
                       width: 50,
                       height: 50,
-                      child: const Icon(Icons.flag, color: Colors.red, size: 40),
+                      child: _buildCustomMarker(Icons.location_on, Colors.red, Colors.white),
                     ),
                 ],
               ),
             ],
           ),
 
-          // 2. Back button
+          // 2. Back Button
           Positioned(
             top: 50,
             left: 20,
-            child: CircleAvatar(
-              backgroundColor: Colors.white,
+            child: Material(
+              elevation: 8,
+              shadowColor: Colors.black26,
+              shape: const CircleBorder(),
+              color: Colors.white,
               child: IconButton(
                 icon: const Icon(Icons.arrow_back, color: Colors.black),
                 onPressed: () => Navigator.pop(context),
@@ -154,143 +218,361 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
             ),
           ),
 
-          // 3. Driver Info Bottom Sheet
-          if (status != 'requested' && captain != null)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: Container(
-                padding: const EdgeInsets.all(25),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(35)),
-                  boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 20)],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Status Header
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(statusText, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: statusColor)),
-                            Text(statusSubtext, style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(color: Colors.grey[100], borderRadius: BorderRadius.circular(10)),
-                          child: const Row(
-                            children: [
-                              Icon(Icons.shield_rounded, color: Colors.green, size: 16),
-                              SizedBox(width: 5),
-                              Text("Safe Ride", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    if (status == 'accepted' || status == 'arrived')
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
-                        decoration: BoxDecoration(color: Colors.blue[50], borderRadius: BorderRadius.circular(10)),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text("OTP: ", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
-                            Text(_rideData?['otp'] ?? '----', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.blue, letterSpacing: 2)),
-                          ],
-                        ),
-                      ),
-                    const Divider(height: 40, thickness: 1),
-
-                    // Driver details
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 30,
-                          backgroundColor: const Color(0xFFF8F9FA),
-                          backgroundImage: captain['profileImage'] != null ? NetworkImage(captain['profileImage']) : null,
-                          child: captain['profileImage'] == null ? const Icon(Icons.person, size: 35, color: Colors.grey) : null,
-                        ),
-                        const SizedBox(width: 15),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(captain['name'] ?? "Driver", style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-                              Row(
-                                children: [
-                                  const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
-                                  Text(
-                                    (captain['numberOfReviews'] ?? 0) > 0 
-                                      ? " ${captain['rating'] ?? '5.0'} (${captain['numberOfReviews']})"
-                                      : " New", 
-                                    style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text("• ${captain['totalTrips'] ?? '0'} trips", style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
-                                ],
-                              ),
-                              Text("${vehicle?['model'] ?? ''} • ${vehicle?['plateNumber'] ?? ''}", style: const TextStyle(color: Colors.grey, fontSize: 13)),
-                            ],
-                          ),
-                        ),
-                        _callButton(Icons.message_rounded, Colors.blue),
-                        const SizedBox(width: 10),
-                        _callButton(Icons.call_rounded, Colors.green),
-                      ],
-                    ),
-                    
-                    const SizedBox(height: 30),
-                  ],
-                ),
-              ),
-            )
+          // 3. UI Overlay
+          if (status == 'requested')
+            _buildSearchingUI()
           else
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(25),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(35)),
-                  boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 20)],
-                ),
-                child: Column(
-                  children: [
-                    const SizedBox(height: 10),
-                    const LinearProgressIndicator(), 
-                    const SizedBox(height: 20),
-                    Text(statusText, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: statusColor)),
-                    const SizedBox(height: 10),
-                    const Text("Connecting you with nearby captains...", style: TextStyle(color: Colors.grey)),
-                    const SizedBox(height: 20),
-                  ],
-                ),
-              ),
-            ),
+            _buildTripUI(status, captain, vehicle, _rideData?['otp']),
         ],
       ),
     );
   }
 
-  Widget _callButton(IconData icon, Color color) {
+  Widget _buildCustomMarker(IconData icon, Color color, Color bg) {
     return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: color.withOpacity(0.1), shape: BoxShape.circle),
-      child: Icon(icon, color: color, size: 20),
+      decoration: BoxDecoration(
+        color: bg,
+        shape: BoxShape.circle,
+        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 3))],
+        border: Border.all(color: color, width: 2),
+      ),
+      padding: const EdgeInsets.all(6),
+      child: Icon(icon, color: color, size: 28),
+    );
+  }
+
+  Widget _buildSearchingUI() {
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Container(
+        padding: const EdgeInsets.all(24),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+          boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 20, spreadRadius: 5)],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 120,
+              width: 120,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  AnimatedBuilder(
+                    animation: _pulseAnimation,
+                    builder: (context, child) {
+                      return Container(
+                        width: 120 * _pulseAnimation.value,
+                        height: 120 * _pulseAnimation.value,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.amber.withOpacity(0.3 * (1 - _pulseAnimation.value)),
+                        ),
+                      );
+                    },
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.shade400,
+                      shape: BoxShape.circle,
+                      boxShadow: [BoxShadow(color: Colors.amber.withOpacity(0.4), blurRadius: 15, spreadRadius: 2)],
+                    ),
+                    child: const Icon(Icons.search_rounded, color: Colors.black, size: 40),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+            const Text(
+              "Finding your Captain",
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.5),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              "Connecting you to nearby drivers...",
+              style: TextStyle(color: Colors.grey[600], fontSize: 16, fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 30),
+            Container(
+              width: double.infinity,
+              height: 4,
+              decoration: BoxDecoration(color: Colors.grey[200], borderRadius: BorderRadius.circular(2)),
+              child: const LinearProgressIndicator(color: Colors.black, backgroundColor: Colors.transparent),
+            ),
+            const SizedBox(height: 30),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: () => Navigator.pop(context),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  side: BorderSide(color: Colors.red.shade200),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  backgroundColor: Colors.red.shade50,
+                ),
+                child: Text("Cancel Request", style: TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.bold, fontSize: 16)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTripUI(String status, Map<String, dynamic>? captain, Map<String, dynamic>? vehicle, String? otp) {
+    // Status Logic
+    String title = "On the way";
+    String subtitle = "Arriving in 2 mins";
+    Color statusColor = Colors.black;
+    LinearGradient bgGradient = LinearGradient(colors: [Colors.white, Colors.white]);
+
+    if (status == 'accepted') {
+       title = "Captain Accepted";
+       subtitle = "Your ride is confirmed";
+    } else if (status == 'arrived') {
+       title = "Captain Arrived";
+       subtitle = "Waiting at pickup location";
+       statusColor = Colors.green;
+    } else if (status == 'on_trip') {
+       title = "Ride in Progress";
+       subtitle = "Reaching destination soon";
+       statusColor = Colors.blue;
+    } else if (status == 'completed') {
+       title = "Ride Completed";
+       subtitle = "We hope you had a safe journey";
+       statusColor = Colors.green;
+    }
+
+    return DraggableScrollableSheet(
+      initialChildSize: 0.45,
+      minChildSize: 0.4,
+      maxChildSize: 0.6,
+      builder: (context, scrollController) {
+        return Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 25, offset: const Offset(0, -5))],
+          ),
+          child: SingleChildScrollView(
+            controller: scrollController,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 12, bottom: 20),
+                    width: 40,
+                    height: 5,
+                    decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+                
+                // 1. Status & OTP Section
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: statusColor)),
+                          const SizedBox(height: 4),
+                          Text(subtitle, style: TextStyle(color: Colors.grey[600], fontSize: 13, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                      if (status == 'accepted' || status == 'arrived')
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.amber.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.amber.withOpacity(0.5)),
+                          ),
+                          child: Column(
+                            children: [
+                              Text("OTP", style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.amber[900])),
+                              Text(otp ?? '---', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 24),
+                const Divider(thickness: 1, height: 1),
+                
+                // 2. Captain Profile Header
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.amber, width: 2),
+                        ),
+                        child: CircleAvatar(
+                          radius: 30,
+                          backgroundColor: Colors.grey[200],
+                          backgroundImage: captain?['profileImage'] != null ? NetworkImage(captain!['profileImage']) : null,
+                          child: captain?['profileImage'] == null ? Icon(Icons.person, size: 35, color: Colors.grey[400]) : null,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(captain?['name'] ?? "Captain", style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(color: Colors.green[50], borderRadius: BorderRadius.circular(4)),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.star, size: 14, color: Colors.green),
+                                      const SizedBox(width: 4),
+                                      Text(captain?['rating']?.toStringAsFixed(1) ?? "5.0", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.green)),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text("${captain?['totalTrips'] ?? '120'} Trips", style: TextStyle(color: Colors.grey[500], fontSize: 12)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      // Quick Actions
+                      Row(
+                        children: [
+                          _actionButton(Icons.call, () => _launchCall(captain?['phone'] ?? '')),
+                          const SizedBox(width: 12),
+                          _actionButton(Icons.message, () => _launchSms(captain?['phone'] ?? '')),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                
+                // 3. Vehicle Info
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 24),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[50],
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.grey[200]!),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.directions_car_filled_rounded, size: 32, color: Colors.grey[800]),
+                      const SizedBox(width: 16),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(vehicle?['model'] ?? "Vehicle Model", style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                          Text(vehicle?['plateNumber'] ?? "NO PLATE", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.grey[600], letterSpacing: 0.5)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 24),
+                
+                // 4. Trip Timeline Logic (Simplified visual)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    children: [
+                       _timelineRow(Icons.my_location, "Pickup", _rideData?['pickupLocation']?['address'] ?? "Current Location", true),
+                       Container(
+                         margin: const EdgeInsets.only(left: 11),
+                         height: 20,
+                         decoration: BoxDecoration(
+                           border: Border(left: BorderSide(color: Colors.grey.shade300, width: 2))
+                         ),
+                       ),
+                       _timelineRow(Icons.location_on, "Drop", _rideData?['destinationLocation']?['address'] ?? "Destination", false),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 30),
+                
+                // 5. Safety Banner
+                Container(
+                  color: Colors.blue[50],
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.security_rounded, color: Colors.blue[800], size: 20),
+                      const SizedBox(width: 10),
+                      Text("Emergency Safety Toolkit", style: TextStyle(color: Colors.blue[900], fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _actionButton(IconData icon, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 45,
+        width: 45,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white,
+          border: Border.all(color: Colors.grey.shade300),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 5)],
+        ),
+        child: Icon(icon, color: Colors.black87, size: 22),
+      ),
     );
   }
   
+  Widget _timelineRow(IconData icon, String label, String address, bool isPickup) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+         Icon(icon, color: isPickup ? Colors.green : Colors.red, size: 24),
+         const SizedBox(width: 16),
+         Expanded(
+           child: Column(
+             crossAxisAlignment: CrossAxisAlignment.start,
+             children: [
+               Text(label.toUpperCase(), style: TextStyle(color: Colors.grey[500], fontSize: 11, fontWeight: FontWeight.bold)),
+               const SizedBox(height: 2),
+               Text(address, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14), maxLines: 2, overflow: TextOverflow.ellipsis),
+             ],
+           ),
+         )
+      ],
+    );
+  }
+
   LatLng? _getLatLng(dynamic locationData) {
     if (locationData == null || locationData is! Map) return null;
     
-    // Handle GeoJSON
+    // GeoJSON
     if (locationData['coordinates'] is List && (locationData['coordinates'] as List).length >= 2) {
        final coords = locationData['coordinates'] as List;
        final lon = coords[0];
@@ -300,15 +582,32 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
        }
     }
     
-    // Handle legacy
+    // Legacy
     if (locationData['latitude'] != null && locationData['longitude'] != null) {
       return LatLng(
         (locationData['latitude'] as num).toDouble(), 
         (locationData['longitude'] as num).toDouble()
       );
     }
-    
     return null;
+  }
+
+  Future<void> _launchCall(String phone) async {
+    final Uri url = Uri(scheme: 'tel', path: phone);
+    if (await canLaunchUrl(url)) {
+      await launchUrl(url);
+    } else {
+      debugPrint('Could not launch call to $phone');
+    }
+  }
+
+   Future<void> _launchSms(String phone) async {
+    final Uri url = Uri(scheme: 'sms', path: phone);
+    if (await canLaunchUrl(url)) {
+      await launchUrl(url);
+    } else {
+      debugPrint('Could not launch SMS to $phone');
+    }
   }
 
   void _showReviewDialog() {
@@ -319,58 +618,75 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Center(child: Text("How was your trip?", style: TextStyle(fontWeight: FontWeight.bold))),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-               const Text("Rate your experience with the captain"),
-               const SizedBox(height: 20),
-               Row(
-                 mainAxisAlignment: MainAxisAlignment.center,
-                 children: List.generate(5, (index) {
-                   return IconButton(
-                     icon: Icon(
-                       Icons.star, 
-                       color: index < selectedRating ? Colors.amber : Colors.grey[300], 
-                       size: 40
-                     ),
-                     onPressed: () {
-                        setDialogState(() {
-                          selectedRating = index + 1.0;
-                        });
-                     },
-                   );
-                 }),
-               ),
-               const SizedBox(height: 20),
-               TextField(
-                 controller: reviewController,
-                 decoration: const InputDecoration(
-                   hintText: "Write a review (optional)",
-                   border: OutlineInputBorder(),
+        builder: (context, setDialogState) => Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                 const Text("Trip Completed!", style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+                 const SizedBox(height: 10),
+                 Text("How was your ride?", style: TextStyle(color: Colors.grey[600], fontSize: 16)),
+                 const SizedBox(height: 25),
+                 Row(
+                   mainAxisAlignment: MainAxisAlignment.center,
+                   children: List.generate(5, (index) {
+                     return GestureDetector(
+                       onTap: () {
+                          setDialogState(() {
+                            selectedRating = index + 1.0;
+                          });
+                       },
+                       child: Padding(
+                         padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                         child: Icon(
+                           index < selectedRating ? Icons.star_rounded : Icons.star_outline_rounded, 
+                           color: Colors.amber, 
+                           size: 40
+                         ),
+                       ),
+                     );
+                   }),
                  ),
-                 maxLines: 3,
-               ),
-            ],
+                 const SizedBox(height: 25),
+                 TextField(
+                   controller: reviewController,
+                   decoration: InputDecoration(
+                     hintText: "Add a comment...",
+                     filled: true,
+                     fillColor: Colors.grey[100],
+                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
+                     contentPadding: const EdgeInsets.all(16),
+                   ),
+                   maxLines: 3,
+                 ),
+                 const SizedBox(height: 30),
+                 SizedBox(
+                   width: double.infinity,
+                   height: 55,
+                   child: ElevatedButton(
+                    onPressed: () async {
+                       await ApiService.updateRide(widget.rideId, {
+                          'rating': selectedRating,
+                          'review': reviewController.text,
+                       });
+                       if (context.mounted) {
+                         Navigator.pop(ctx);
+                         Navigator.pop(context); // Go back home
+                       }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.black,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                      elevation: 0,
+                    ),
+                    child: const Text("Submit Review", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
+                   ),
+                 )
+              ],
+            ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                 // Update ride with rating and review
-                 await ApiService.updateRide(widget.rideId, {
-                    'rating': selectedRating,
-                    'review': reviewController.text,
-                 });
-                 if (context.mounted) {
-                   Navigator.pop(ctx);
-                   Navigator.pop(context); // Exit tracking screen
-                 }
-              },
-              child: const Text("SUBMIT", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
-            )
-          ],
         ),
       )
     );

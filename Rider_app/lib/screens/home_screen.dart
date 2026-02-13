@@ -185,8 +185,14 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               width: 50,
               height: 50,
               child: GestureDetector(
-                onTap: () => _showCaptainProfile(driver),
-                child: _getVehicleIcon(driver['vehicleInfo']?['type'] ?? widget.vehicleType),
+                onTap: () {
+                   final bool isRental = widget.serviceType == 'rental';
+                   final int index = drivers.indexOf(driver);
+                   final String basePrice = isRental ? "₹500" : "₹150";
+                   final String price = isRental ? "$basePrice/day" : "₹${150 + (index * 25)}"; 
+                   _showCaptainProfile(driver, price);
+                },
+                child: _getVehicleIcon(((driver['vehicles'] != null && driver['vehicles'].isNotEmpty) ? driver['vehicles'][0]['type'] : null) ?? widget.vehicleType),
               ),
             ),
           );
@@ -209,13 +215,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     }
   }
 
-  void _showCaptainProfile(dynamic driver) {
+  void _showCaptainProfile(dynamic driver, [String price = "₹0"]) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (context) => Container(
-        height: MediaQuery.of(context).size.height * 0.6,
+        height: MediaQuery.of(context).size.height * 0.72,
         decoration: const BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(35)),
@@ -225,8 +231,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             Container(
               margin: const EdgeInsets.symmetric(vertical: 16),
               width: 50,
-              height: 6,
-              decoration: BoxDecoration(color: Colors.grey.shade200, borderRadius: BorderRadius.circular(10)),
+              height: 5,
+              decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(10)),
             ),
             Expanded(
               child: SingleChildScrollView(
@@ -234,72 +240,120 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Header with Price
                     Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.amber.shade200, width: 2),
-                          ),
-                          child: CircleAvatar(
-                            radius: 40,
-                            backgroundColor: Colors.amber.shade50,
-                            backgroundImage: driver['profileImage'] != null ? NetworkImage(driver['profileImage']) : null,
-                            child: driver['profileImage'] == null ? const Icon(Icons.person, size: 40, color: Colors.black) : null,
-                          ),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.amber.shade400, width: 2),
+                              ),
+                              child: CircleAvatar(
+                                radius: 42,
+                                backgroundColor: Colors.amber.shade50,
+                                backgroundImage: driver['profileImage'] != null ? NetworkImage(driver['profileImage']) : null,
+                                child: driver['profileImage'] == null ? const Icon(Icons.person, size: 45, color: Colors.black) : null,
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  driver['name'] ?? 'Captain',
+                                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.black),
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: Colors.green.shade50,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(Icons.star_rounded, color: Colors.amber, size: 18),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            driver['rating']?.toStringAsFixed(1) ?? '5.0',
+                                            style: TextStyle(color: Colors.green.shade900, fontWeight: FontWeight.bold, fontSize: 13),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      "${driver['totalTrips'] ?? 0}+ Rides",
+                                      style: TextStyle(color: Colors.grey.shade600, fontWeight: FontWeight.w600, fontSize: 13),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 20),
-                        Expanded(
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: Colors.black,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                driver['name'] ?? 'Captain',
-                                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Colors.black),
+                                price,
+                                style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.w900, fontSize: 20),
                               ),
-                              const SizedBox(height: 6),
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: Colors.amber.shade50,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        const Icon(Icons.star_rounded, color: Colors.amber, size: 18),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          driver['rating']?.toStringAsFixed(1) ?? '5.0',
-                                          style: TextStyle(color: Colors.amber.shade900, fontWeight: FontWeight.bold),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    "${driver['totalTrips'] ?? 0}+ Trips",
-                                    style: TextStyle(color: Colors.grey.shade600, fontWeight: FontWeight.w600, fontSize: 13),
-                                  ),
-                                ],
+                              Text(
+                                widget.serviceType == 'acting_driver' ? "Est. Fare" : "Per Day",
+                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                               ),
                             ],
                           ),
                         ),
+                      ],
+                    ),
+                    
+                    const SizedBox(height: 32),
+                    
+                    // Action Buttons (Call, Chat)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {},
+                            icon: const Icon(Icons.call_rounded, color: Colors.green, size: 20),
+                            label: const Text("Call Partner", style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.all(16),
+                              side: BorderSide(color: Colors.grey.shade200),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
                         Container(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: Colors.green.shade50,
+                            color: Colors.grey.shade100,
                             borderRadius: BorderRadius.circular(15),
                           ),
-                          child: const Icon(Icons.call_rounded, color: Colors.green, size: 24),
+                          child: const Icon(Icons.chat_bubble_rounded, color: Colors.black54, size: 20),
                         ),
                       ],
                     ),
+
                     const SizedBox(height: 32),
-                    Text("VEHICLE DETAILS", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Colors.grey.shade500)),
+                    
+                    Text("SERVICE DETAILS", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Colors.grey.shade500)),
                     const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.all(20),
@@ -311,38 +365,37 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       child: Row(
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(10),
+                            padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(12),
                               boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4)],
                             ),
                             child: Icon(
-                              widget.vehicleType == 'Bike' ? Icons.motorcycle_rounded : Icons.directions_car_rounded,
-                              color: Colors.black,
-                              size: 32,
+                              widget.serviceType == 'acting_driver' ? Icons.verified_user_rounded : Icons.directions_car_rounded,
+                              color: Colors.amber.shade700,
+                              size: 28,
                             ),
                           ),
-                          const SizedBox(width: 20),
+                          const SizedBox(width: 16),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  driver['vehicleInfo']?['model'] ?? 'Standard Vehicle',
-                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Colors.black87),
+                                  widget.serviceType == 'acting_driver' ? 'Expert Driver' : ((driver['vehicles'] != null && driver['vehicles'].isNotEmpty) ? driver['vehicles'][0]['model'] : 'Standard Vehicle'),
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Colors.black87),
                                 ),
                                 const SizedBox(height: 4),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: Colors.amber, 
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    driver['vehicleInfo']?['plateNumber'] ?? 'TN 01 AB 1234',
-                                    style: const TextStyle(color: Colors.black, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1),
-                                  ),
+                                Row(
+                                  children: [
+                                    const Icon(Icons.check_circle, color: Colors.blue, size: 14),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      widget.serviceType == 'acting_driver' ? 'Verified Professional' : ((driver['vehicles'] != null && driver['vehicles'].isNotEmpty) ? driver['vehicles'][0]['plateNumber'] : 'Verified Vehicle'),
+                                      style: TextStyle(color: Colors.grey.shade600, fontSize: 12, fontWeight: FontWeight.bold),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -350,14 +403,25 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                         ],
                       ),
                     ),
+                    
                     const SizedBox(height: 32),
+                    
                     Text("ABOUT CAPTAIN", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Colors.grey.shade500)),
                     const SizedBox(height: 10),
-                    Text(
-                      "${driver['name']} is a verified partner with exceptional driving skills. Background checks and safety training completed.",
-                      style: TextStyle(color: Colors.grey.shade700, fontSize: 15, height: 1.6),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.shade50.withOpacity(0.3),
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: Text(
+                        "${driver['name']} is a top-rated partner with years of experience. Fully background verified and trained for road safety.",
+                        style: TextStyle(color: Colors.grey.shade800, fontSize: 14, height: 1.5, fontWeight: FontWeight.w500),
+                      ),
                     ),
-                    const SizedBox(height: 32),
+                    
+                    const SizedBox(height: 40),
+                    
                     ElevatedButton(
                       onPressed: () {
                         Navigator.pop(context);
@@ -367,14 +431,14 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                         backgroundColor: Colors.amber,
                         minimumSize: const Size(double.infinity, 60),
                         elevation: 0,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                       ),
                       child: const Text(
-                        "Confirm This Selection",
-                        style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 18),
+                        "Confirm This Captain",
+                        style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 18, letterSpacing: 0.5),
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 30),
                   ],
                 ),
               ),
@@ -384,6 +448,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       ),
     );
   }
+
 
   Widget _getVehicleIcon(String? type) {
     // If acting driver service, show person icon regardless of type
@@ -957,7 +1022,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         controller: scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         child: Container(
-          height: 300, // Fixed height for empty state to ensure it fits or scrolls
+          height: 300,
           alignment: Alignment.center,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -982,7 +1047,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
     return ListView.builder(
       controller: scrollController,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
       itemCount: _nearbyCaptains.length,
       itemBuilder: (context, index) {
         final driver = _nearbyCaptains[index];
@@ -990,9 +1055,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         
         // Logical Data Mapping
         final String name = driver['name'] ?? 'Partner ${index + 1}';
-        final String vehicleModel = driver['vehicleInfo']?['model'] ?? 'Premium ${widget.vehicleType ?? 'Vehicle'}';
-        final String plateNumber = driver['vehicleInfo']?['plateNumber'] ?? 'AVAILABLE';
+        final List<dynamic> vehicles = driver['vehicles'] ?? [];
+        final Map<String, dynamic> vehicle = vehicles.isNotEmpty ? vehicles[0] : {};
+        
+        final String vehicleModel = vehicle['model'] ?? 'Premium ${widget.vehicleType ?? 'Vehicle'}';
+        final String plateNumber = vehicle['plateNumber'] ?? 'AVAILABLE';
         final String rating = driver['rating']?.toStringAsFixed(1) ?? '5.0';
+        final String? profileImage = driver['profileImage'];
         
         // Price Calculation Logic
         final String basePrice = isRental ? "₹500" : "₹150";
@@ -1002,62 +1071,96 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
         return AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          margin: const EdgeInsets.only(bottom: 12),
+          margin: const EdgeInsets.only(bottom: 15),
           decoration: BoxDecoration(
             color: isSelected ? Colors.amber.withOpacity(0.08) : Colors.white,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: isSelected ? Colors.black : Colors.grey.shade100,
+              color: isSelected ? Colors.amber.shade700 : Colors.grey.shade100,
               width: isSelected ? 2 : 1,
             ),
-            boxShadow: isSelected ? [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))] : [],
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(isSelected ? 0.08 : 0.03),
+                blurRadius: 15,
+                offset: const Offset(0, 5)
+              )
+            ],
           ),
           child: ListTile(
             contentPadding: const EdgeInsets.all(16),
             leading: Container(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(2),
               decoration: BoxDecoration(
-                color: isSelected ? Colors.amber : Colors.grey.shade50,
-                borderRadius: BorderRadius.circular(15),
+                shape: BoxShape.circle,
+                border: Border.all(color: isSelected ? Colors.amber : Colors.grey.shade200, width: 2),
               ),
-              child: Icon(
-                isRental ? _getVehicleIconData(widget.vehicleType) : Icons.person_rounded, 
-                color: isSelected ? Colors.black : Colors.grey.shade700,
-                size: 28,
+              child: CircleAvatar(
+                radius: 30,
+                backgroundColor: Colors.grey.shade100,
+                backgroundImage: profileImage != null ? NetworkImage(profileImage) : null,
+                child: profileImage == null 
+                  ? Icon(isRental ? Icons.directions_car : Icons.person, color: Colors.grey.shade600) 
+                  : null,
               ),
             ),
-            title: Text(
-              isRental ? vehicleModel : name, 
-              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: isSelected ? Colors.black : Colors.black)
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    isRental ? vehicleModel : name, 
+                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Colors.black)
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.star_rounded, color: Colors.amber, size: 14),
+                      const SizedBox(width: 4),
+                      Text(rating, style: TextStyle(color: Colors.amber.shade900, fontSize: 12, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+              ],
             ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 if (isRental)
                    Container(
-                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                     decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(4)),
-                     child: Text(plateNumber, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                     decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(6)),
+                     child: Text(plateNumber, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.8)),
+                   )
+                else
+                   Text(
+                     "Professional ${widget.vehicleType ?? 'Driver'}",
+                     style: TextStyle(color: Colors.grey.shade600, fontSize: 13, fontWeight: FontWeight.w500),
                    ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
-                    const SizedBox(width: 4),
-                    Text(rating, style: const TextStyle(color: Colors.black87, fontSize: 13, fontWeight: FontWeight.bold)),
-                    const SizedBox(width: 4),
-                    Text("Review", style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
-                  ],
-                ),
               ],
             ),
             trailing: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(price, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: isSelected ? Colors.indigo : Colors.black)),
-                Text(isRental ? "Starting at" : "Est. Total", style: TextStyle(color: Colors.grey.shade500, fontSize: 11, fontWeight: FontWeight.w500)),
+                Text(
+                  price, 
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900, 
+                    fontSize: 18, 
+                    color: isSelected ? Colors.amber.shade900 : Colors.black
+                  )
+                ),
+                Text(
+                  isRental ? "per day" : "est. total", 
+                  style: TextStyle(color: Colors.grey.shade500, fontSize: 11, fontWeight: FontWeight.bold)
+                ),
               ],
             ),
             onTap: () {
@@ -1065,13 +1168,14 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 _selectedRideType = isRental ? vehicleModel : name;
                 _selectedPrice = price;
               });
-              _showCaptainProfile(driver);
+              _showCaptainProfile(driver, price);
             },
           ),
         );
       },
     );
   }
+
 
 
   Widget _initialPlaceItem(IconData icon, String title, String sub) {

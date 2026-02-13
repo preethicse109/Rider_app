@@ -80,7 +80,10 @@ class _ServicesScreenState extends State<ServicesScreen> {
   @override
   Widget build(BuildContext context) {
     final double screenWidth = MediaQuery.of(context).size.width;
-    final double padding = screenWidth > 600 ? 40.0 : 24.0;
+    final bool isSmallScreen = screenWidth < 360;
+    final bool isTablet = screenWidth > 600;
+    
+    final double horizontalPadding = isTablet ? 40.0 : 20.0;
     const Color goldColor = Color(0xFFD4AF37);
     const Color bgWhite = Colors.white;
     const Color lightGrey = Color(0xFFF8F9FA);
@@ -90,20 +93,21 @@ class _ServicesScreenState extends State<ServicesScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        title: const Text(
+        toolbarHeight: isSmallScreen ? 50 : 60,
+        title: Text(
           'PREMIUM SERVICES',
           style: TextStyle(
             color: Colors.black, 
             fontWeight: FontWeight.w900,
-            letterSpacing: 2.0,
-            fontSize: 18,
+            letterSpacing: 1.5,
+            fontSize: isSmallScreen ? 14 : 16,
           ),
         ),
         centerTitle: true,
         automaticallyImplyLeading: false,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(color: goldColor.withOpacity(0.2), height: 1),
+          child: Container(color: goldColor.withOpacity(0.1), height: 1),
         ),
       ),
       body: RefreshIndicator(
@@ -113,86 +117,124 @@ class _ServicesScreenState extends State<ServicesScreen> {
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             child: Padding(
-              padding: EdgeInsets.all(padding),
+              padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'What do you need today?',
+                  Text(
+                    'What do you need?',
                     style: TextStyle(
-                      fontSize: 24,
+                      fontSize: isSmallScreen ? 20 : 22,
                       fontWeight: FontWeight.w900,
                       color: Colors.black,
                       letterSpacing: -0.5,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  const Text(
+                  const SizedBox(height: 4),
+                  Text(
                     'Experience luxury and comfort',
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: isSmallScreen ? 11 : 12,
                       color: goldColor,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 24),
                   
-                  // Acting Drivers Card
-                  _buildServiceCard(
-                    context,
-                    icon: Icons.person_pin_circle_rounded,
-                    title: 'Acting Drivers',
-                    subtitle: 'Drivers at your service',
-                    description: 'Hire for local or long trips',
-                    liveCount: _driverCount,
-                    isLoading: _isLoadingCounts,
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF1A1A1A), Color(0xFF333333)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+                  // Service Cards Layout (Grid for tablets, Column for mobile)
+                  if (isTablet)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildServiceCard(
+                            context,
+                            icon: Icons.person_pin_circle_rounded,
+                            title: 'Acting Drivers',
+                            subtitle: 'Hire for trips',
+                            description: 'Professional drivers',
+                            liveCount: _driverCount,
+                            isLoading: _isLoadingCounts,
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF1A1A1A), Color(0xFF333333)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            onTap: () => _showVehicleTypeSelection(context, 'acting_driver'),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _buildServiceCard(
+                            context,
+                            icon: Icons.directions_car_rounded,
+                            title: 'Rentals',
+                            subtitle: 'Bikes & Cars',
+                            description: 'Rent with ease',
+                            liveCount: _rentalCount,
+                            isLoading: _isLoadingCounts,
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF333333), Color(0xFF1A1A1A)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            onTap: () => _showVehicleTypeSelection(context, 'rental'),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Column(
+                      children: [
+                        _buildServiceCard(
+                          context,
+                          icon: Icons.person_pin_circle_rounded,
+                          title: 'Acting Drivers',
+                          subtitle: 'Hire for local or long trips',
+                          description: 'Professional drivers at your service',
+                          liveCount: _driverCount,
+                          isLoading: _isLoadingCounts,
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF1A1A1A), Color(0xFF333333)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          onTap: () => _showVehicleTypeSelection(context, 'acting_driver'),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildServiceCard(
+                          context,
+                          icon: Icons.directions_car_rounded,
+                          title: 'Vehicle Rentals',
+                          subtitle: 'Rent Bikes, Autos & Cars',
+                          description: 'Premium vehicles for your needs',
+                          liveCount: _rentalCount,
+                          isLoading: _isLoadingCounts,
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF333333), Color(0xFF1A1A1A)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          onTap: () => _showVehicleTypeSelection(context, 'rental'),
+                        ),
+                      ],
                     ),
-                    onTap: () {
-                      _showVehicleTypeSelection(context, 'acting_driver');
-                    },
-                  ),
                   
-                  const SizedBox(height: 16),
-                  
-                  // Vehicle Rentals Card
-                  _buildServiceCard(
-                    context,
-                    icon: Icons.directions_car_rounded,
-                    title: 'Vehicle Rentals',
-                    subtitle: 'Bikes, Autos & Cars',
-                    description: 'Rent vehicles with ease',
-                    liveCount: _rentalCount,
-                    isLoading: _isLoadingCounts,
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF333333), Color(0xFF1A1A1A)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    onTap: () {
-                      _showVehicleTypeSelection(context, 'rental');
-                    },
-                  ),
-                  
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 24),
                   
                   // Info footer
                   Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: lightGrey,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: goldColor.withOpacity(0.1)),
+                      border: Border.all(color: goldColor.withOpacity(0.05)),
                     ),
                     child: Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(8),
+                          padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(color: goldColor.withOpacity(0.1), shape: BoxShape.circle),
-                          child: const Icon(Icons.workspace_premium_rounded, color: goldColor, size: 20),
+                          child: const Icon(Icons.workspace_premium_rounded, color: goldColor, size: 18),
                         ),
                         const SizedBox(width: 12),
                         const Expanded(
@@ -201,14 +243,14 @@ class _ServicesScreenState extends State<ServicesScreen> {
                             children: [
                               Text(
                                 'Premium Experience',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black),
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black),
                               ),
                               Text(
                                 'Elite-class service quality guaranteed.',
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 11,
                                   color: Colors.black54,
-                                  height: 1.3,
+                                  height: 1.2,
                                 ),
                               ),
                             ],
@@ -239,101 +281,108 @@ class _ServicesScreenState extends State<ServicesScreen> {
     bool isLoading = false,
   }) {
     const Color goldColor = Color(0xFFD4AF37);
+    final double screenWidth = MediaQuery.of(context).size.width;
+    final bool isSmallScreen = screenWidth < 360;
     
     return GestureDetector(
       onTap: onTap,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(22),
+        padding: EdgeInsets.all(isSmallScreen ? 14 : 18),
         decoration: BoxDecoration(
           gradient: gradient,
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(22),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.15),
-              blurRadius: 15,
-              offset: const Offset(0, 8),
+              color: Colors.black.withOpacity(0.1),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
         child: Stack(
           children: [
             Positioned(
-              right: -10,
-              top: -10,
-              child: Icon(icon, size: 90, color: goldColor.withOpacity(0.08)),
+              right: -15,
+              bottom: -15,
+              child: Icon(icon, size: 70, color: goldColor.withOpacity(0.05)),
             ),
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(15),
+                  padding: EdgeInsets.all(isSmallScreen ? 10 : 12),
                   decoration: BoxDecoration(
-                    color: goldColor.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: goldColor.withOpacity(0.2)),
+                    color: goldColor.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: goldColor.withOpacity(0.15)),
                   ),
-                  child: Icon(icon, size: 30, color: goldColor),
+                  child: Icon(icon, size: isSmallScreen ? 20 : 24, color: goldColor),
                 ),
-                const SizedBox(width: 18),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          Text(
-                            title.toUpperCase(),
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                              color: goldColor,
-                              letterSpacing: 1.2,
+                          Flexible(
+                            child: Text(
+                              title.toUpperCase(),
+                              style: TextStyle(
+                                fontSize: isSmallScreen ? 12 : 13,
+                                fontWeight: FontWeight.w900,
+                                color: goldColor,
+                                letterSpacing: 1.0,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 8),
                           if (isLoading)
-                             SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: goldColor.withOpacity(0.5)))
+                             SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.5, color: goldColor.withOpacity(0.4)))
                           else if (liveCount != null && liveCount > 0)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
-                                color: Colors.greenAccent.withOpacity(0.15),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.greenAccent.withOpacity(0.3)),
+                                color: Colors.greenAccent.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(10),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Container(width: 5, height: 5, decoration: const BoxDecoration(color: Colors.greenAccent, shape: BoxShape.circle)),
+                                  Container(width: 4, height: 4, decoration: const BoxDecoration(color: Colors.greenAccent, shape: BoxShape.circle)),
                                   const SizedBox(width: 4),
-                                  Text("$liveCount NEARBY", style: const TextStyle(color: Colors.greenAccent, fontSize: 9, fontWeight: FontWeight.bold)),
+                                  Text("$liveCount LIVE", style: const TextStyle(color: Colors.greenAccent, fontSize: 8, fontWeight: FontWeight.bold)),
                                 ],
                               ),
                             ),
                         ],
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 2),
                       Text(
                         subtitle,
-                        style: const TextStyle(
-                          fontSize: 14,
+                        style: TextStyle(
+                          fontSize: isSmallScreen ? 13 : 14,
                           color: Colors.white,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 2),
                       Text(
                         description,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: isSmallScreen ? 10 : 11,
                           color: Colors.white.withOpacity(0.5),
-                          height: 1.3,
+                          height: 1.2,
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
                 ),
-                const Icon(Icons.arrow_forward_ios_rounded, color: goldColor, size: 20),
+                const Icon(Icons.chevron_right_rounded, color: goldColor, size: 20),
               ],
             ),
           ],
@@ -342,9 +391,11 @@ class _ServicesScreenState extends State<ServicesScreen> {
     );
   }
 
+
   void _showVehicleTypeSelection(BuildContext context, String serviceType) {
     final double screenWidth = MediaQuery.of(context).size.width;
-    final int crossAxisCount = screenWidth > 900 ? 5 : (screenWidth > 600 ? 4 : 3);
+    final bool isSmallScreen = screenWidth < 360;
+    final int crossAxisCount = screenWidth > 900 ? 5 : (screenWidth > 600 ? 4 : (isSmallScreen ? 2 : 3));
     const Color goldColor = Color(0xFFD4AF37);
 
     showModalBottomSheet(
@@ -352,11 +403,16 @@ class _ServicesScreenState extends State<ServicesScreen> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (context) => Container(
-        margin: const EdgeInsets.all(10),
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+        margin: EdgeInsets.all(isSmallScreen ? 8 : 10),
+        padding: EdgeInsets.fromLTRB(
+          isSmallScreen ? 16 : 24, 
+          12, 
+          isSmallScreen ? 16 : 24, 
+          isSmallScreen ? 16 : 24
+        ),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(35),
+          borderRadius: BorderRadius.circular(isSmallScreen ? 28 : 35),
           boxShadow: [
             BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 20)
           ],
@@ -366,7 +422,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(10)))),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -376,38 +432,38 @@ class _ServicesScreenState extends State<ServicesScreen> {
                     children: [
                       Text(
                         serviceType == 'acting_driver' ? 'CHOOSE CATEGORY' : 'ELITE RENTALS',
-                        style: const TextStyle(
-                          fontSize: 22,
+                        style: TextStyle(
+                          fontSize: isSmallScreen ? 18 : 20,
                           fontWeight: FontWeight.w900,
                           color: Colors.black,
                           letterSpacing: 1.0,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Text(
                         serviceType == 'acting_driver' 
-                          ? 'Select your vehicle type for the driver'
-                          : 'Select an exclusive vehicle to rent',
-                        style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+                          ? 'Select vehicle type'
+                          : 'Select vehicle to rent',
+                        style: TextStyle(fontSize: isSmallScreen ? 12 : 13, color: Colors.grey.shade600),
                       ),
                     ],
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close, size: 24, color: Colors.black54),
+                  icon: Icon(Icons.close, size: isSmallScreen ? 20 : 24, color: Colors.black54),
                   onPressed: () => Navigator.pop(context),
                 ),
               ],
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
             
             GridView.count(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               crossAxisCount: crossAxisCount,
-              mainAxisSpacing: 16,
-              crossAxisSpacing: 16,
-              childAspectRatio: 0.85,
+              mainAxisSpacing: isSmallScreen ? 12 : 16,
+              crossAxisSpacing: isSmallScreen ? 12 : 16,
+              childAspectRatio: isSmallScreen ? 0.95 : 0.85,
               children: serviceType == 'acting_driver' 
                 ? [
                     _buildVehicleGridOption(context, Icons.two_wheeler_rounded, 'Bike Driver', '₹150/hr', 'Bike', serviceType),
@@ -422,12 +478,13 @@ class _ServicesScreenState extends State<ServicesScreen> {
                     _buildVehicleGridOption(context, Icons.commute_rounded, 'Intercity', '₹18/km', 'Intercity', serviceType),
                   ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
           ],
         ),
       ),
     );
   }
+
 
   Widget _buildVehicleGridOption(
     BuildContext context,
@@ -438,6 +495,8 @@ class _ServicesScreenState extends State<ServicesScreen> {
     String serviceType,
   ) {
     const Color goldColor = Color(0xFFD4AF37);
+    final double screenWidth = MediaQuery.of(context).size.width;
+    final bool isSmallScreen = screenWidth < 360;
 
     return GestureDetector(
       onTap: () {
@@ -455,7 +514,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(isSmallScreen ? 18 : 22),
           border: Border.all(color: Colors.grey.shade100, width: 1.5),
           boxShadow: [
             BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10, offset: const Offset(0, 4))
@@ -465,18 +524,18 @@ class _ServicesScreenState extends State<ServicesScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: EdgeInsets.all(isSmallScreen ? 8 : 12),
               decoration: BoxDecoration(
                 color: goldColor.withOpacity(0.05),
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 28, color: goldColor),
+              child: Icon(icon, size: isSmallScreen ? 22 : 28, color: goldColor),
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: isSmallScreen ? 6 : 10),
             Text(
               title,
-              style: const TextStyle(
-                fontSize: 13,
+              style: TextStyle(
+                fontSize: isSmallScreen ? 11 : 12,
                 fontWeight: FontWeight.w800,
                 color: Colors.black,
               ),
@@ -484,11 +543,11 @@ class _ServicesScreenState extends State<ServicesScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 1),
             Text(
               price,
-              style: const TextStyle(
-                fontSize: 11,
+              style: TextStyle(
+                fontSize: isSmallScreen ? 9 : 10,
                 fontWeight: FontWeight.w700,
                 color: goldColor,
               ),
@@ -498,4 +557,5 @@ class _ServicesScreenState extends State<ServicesScreen> {
       ),
     );
   }
+
 }

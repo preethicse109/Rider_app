@@ -197,3 +197,22 @@ exports.getRideById = async (req, res) => {
         res.status(500).json({ message: err.message });
     }
 };
+
+exports.deleteRide = async (req, res) => {
+    try {
+        const ride = await Ride.findByIdAndDelete(req.params.id);
+        if (!ride) return res.status(404).json({ message: 'Ride not found' });
+        res.json({ message: 'Ride deleted successfully' });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+};
+
+exports.deleteRiderHistory = async (req, res) => {
+    try {
+        await Ride.deleteMany({ rider: req.params.riderId });
+        res.json({ message: 'All ride history cleared' });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+};

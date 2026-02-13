@@ -105,6 +105,30 @@ class ApiService {
     return json.decode(response.body);
   }
 
+  static Future<dynamic> deleteRide(String rideId) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl/rides/$rideId'),
+    ).timeout(const Duration(seconds: 10));
+    
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return json.decode(response.body);
+    } else {
+      throw Exception(json.decode(response.body)['message'] ?? 'Failed to delete activity');
+    }
+  }
+
+  static Future<dynamic> clearRiderHistory(String riderId) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl/rides/rider/$riderId/clear'),
+    ).timeout(const Duration(seconds: 10));
+    
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return json.decode(response.body);
+    } else {
+      throw Exception(json.decode(response.body)['message'] ?? 'Failed to clear history');
+    }
+  }
+
   // --- Search Nearby Captains ---
   static Future<dynamic> getNearbyCaptains({
     required double latitude,

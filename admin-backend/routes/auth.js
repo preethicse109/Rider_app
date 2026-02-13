@@ -143,7 +143,7 @@ router.post('/captain/verify-otp', async (req, res) => {
             if (!captainTypes || !Array.isArray(captainTypes) || captainTypes.length === 0) {
                 console.log('Registration failed: Missing captainTypes');
                 return res.status(400).json({ message: 'At least one Captain type is required for registration' });
-            }
+            } 
             // Registration flow
             console.log('Registering new captain with types:', captainTypes);
             captain = new Captain({

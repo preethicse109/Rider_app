@@ -162,13 +162,32 @@ exports.getNearbyDrivers = async (req, res) => {
             }
         };
 
+        // Filter by service type if specified
+        if (serviceType) {
+            if (serviceType === 'acting_driver') {
+                query.captainTypes = { $in: ['acting_driver', 'acting_driver_self_vehicle'] };
+            } else if (serviceType === 'rental') {
+                query.captainTypes = { $in: ['rental_only', 'acting_driver_self_vehicle'] }; // Allow both
+            }
+        }
+
         // Filter by vehicle type if specified
         if (vehicleType) {
-            query['vehicles.type'] = vehicleType;
+            if (serviceType === 'acting_driver') {
+                // For acting drivers, show those who support this vehicle type 
+                // OR those with no vehicles (assume general driver)
+                query.$or = [
+                    { 'vehicles.type': vehicleType },
+                    { 'vehicles': { $exists: true, $size: 0 } },
+                    { 'vehicles': { $exists: false } }
+                ];
+            } else {
+                query['vehicles.type'] = vehicleType;
+            }
         }
 
         const drivers = await Captain.find(query)
-            .select('name phone profileImage location vehicles rating totalTrips specializations')
+            .select('name phone profileImage location vehicles rating totalTrips specializations captainTypes')
             .limit(20);
 
         res.json({

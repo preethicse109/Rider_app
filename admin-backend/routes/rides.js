@@ -9,5 +9,7 @@ router.get('/captain/:captainId', rideController.getCaptainRides);
 router.get('/:id', rideController.getRideById); // Generic later
 router.get('/captain-reviews/:captainId', rideController.getCaptainReviews);
 router.patch('/:id', rideController.updateRideStatus);
+router.delete('/:id', rideController.deleteRide);
+router.delete('/rider/:riderId/clear', rideController.deleteRiderHistory);
 
 module.exports = router;
