@@ -32,6 +32,10 @@ exports.createCaptain = async (req, res) => {
 
 exports.updateCaptain = async (req, res) => {
     try {
+        // Fetch captain first to get roles and current state
+        const captain = await Captain.findById(req.params.id);
+        if (!captain) return res.status(404).json({ message: 'Captain not found' });
+
         const updateData = { ...req.body };
 
         // Hash password if it's being updated/set
@@ -42,12 +46,46 @@ exports.updateCaptain = async (req, res) => {
             delete updateData.password;
         }
 
-        // Prevent overwriting with null/empty values if not intended
+        // Prevent overwriting with null/empty values
         Object.keys(updateData).forEach(key => {
             if (updateData[key] === null || updateData[key] === '') {
                 delete updateData[key];
             }
         });
+
+        // --- Role-Based Validation ---
+        // If the update includes setting status to 'pending' (submission), validate requirements
+        if (updateData.status === 'pending') {
+            const roles = captain.captainTypes; // Roles are usually set during initial OTP/Register phase
+            const isDriver = roles.includes('acting_driver') || roles.includes('acting_driver_self_vehicle');
+            const isRental = roles.includes('rental_only') || roles.includes('acting_driver_self_vehicle');
+
+            if (isDriver) {
+                if (!updateData.licenseNumber && !captain.licenseNumber) {
+                    return res.status(400).json({ message: 'License number is required for drivers.' });
+                }
+                if (!updateData.licenseImage && !captain.licenseImage) {
+                    return res.status(400).json({ message: 'License image is required for drivers.' });
+                }
+                // Ensure serviceType is present (Acting Driver selects it, Owner Driver derives it)
+                if (!updateData.serviceType && !captain.serviceType) {
+                    return res.status(400).json({ message: 'Service/Vehicle type is required for drivers.' });
+                }
+            }
+
+            if (isRental) {
+                // Check if vehicles are being added or already exist
+                const vehicles = updateData.vehicles || captain.vehicles;
+                if (!vehicles || vehicles.length === 0) {
+                    return res.status(400).json({ message: 'At least one vehicle is required for rentals.' });
+                }
+            }
+
+            // Common requirements
+            if (!updateData.idProofImage && !captain.idProofImage) {
+                return res.status(400).json({ message: 'ID Proof is required.' });
+            }
+        }
 
         const updatedCaptain = await Captain.findByIdAndUpdate(
             req.params.id,
@@ -55,7 +93,6 @@ exports.updateCaptain = async (req, res) => {
             { new: true, runValidators: true }
         );
 
-        if (!updatedCaptain) return res.status(404).json({ message: 'Captain not found' });
         res.json(updatedCaptain);
     } catch (err) {
         console.error('Update Captain error:', err);
@@ -142,7 +179,7 @@ exports.updateLocation = async (req, res) => {
 // Phase 2: Get Nearby Available Drivers
 exports.getNearbyDrivers = async (req, res) => {
     try {
-        const { longitude, latitude, radius = 5000, vehicleType, serviceType } = req.query;
+        const { longitude, latitude, radius = 5000, vehicleType, serviceType, captainType } = req.query;
 
         if (!longitude || !latitude) {
             return res.status(400).json({ message: 'Longitude and latitude required' });
@@ -162,32 +199,36 @@ exports.getNearbyDrivers = async (req, res) => {
             }
         };
 
-        // Filter by service type if specified
-        if (serviceType) {
+        // Filter by captain type (e.g., acting_driver, rental)
+        // Map frontend serviceType (app mode) to backend captainTypes
+        let typesToFilter = captainType;
+
+        if (!typesToFilter && serviceType) {
             if (serviceType === 'acting_driver') {
-                query.captainTypes = { $in: ['acting_driver', 'acting_driver_self_vehicle'] };
+                typesToFilter = ['acting_driver', 'acting_driver_self_vehicle'];
             } else if (serviceType === 'rental') {
-                query.captainTypes = { $in: ['rental_only', 'acting_driver_self_vehicle'] }; // Allow both
+                typesToFilter = 'rental_only';
+            }
+        }
+
+        if (typesToFilter) {
+            if (Array.isArray(typesToFilter)) {
+                query.captainTypes = { $in: typesToFilter };
+            } else {
+                query.captainTypes = typesToFilter;
             }
         }
 
         // Filter by vehicle type if specified
         if (vehicleType) {
-            if (serviceType === 'acting_driver') {
-                // For acting drivers, show those who support this vehicle type 
-                // OR those with no vehicles (assume general driver)
-                query.$or = [
-                    { 'vehicles.type': vehicleType },
-                    { 'vehicles': { $exists: true, $size: 0 } },
-                    { 'vehicles': { $exists: false } }
-                ];
-            } else {
-                query['vehicles.type'] = vehicleType;
-            }
+            query.$or = [
+                { 'vehicles.type': vehicleType },
+                { 'serviceType': vehicleType }
+            ];
         }
 
         const drivers = await Captain.find(query)
-            .select('name phone profileImage location vehicles rating totalTrips specializations captainTypes')
+            .select('name phone profileImage location vehicles rating totalTrips specializations captainTypes serviceType registeredServiceTypes')
             .limit(20);
 
         res.json({

@@ -13,6 +13,13 @@ class CaptainProvider with ChangeNotifier {
   bool get isAuthenticated => _token != null;
   
   String? get primaryVehicleType {
+    // 1. If explicitly set serviceType (Acting Driver Mode), use that
+    if (_captain != null && _captain!['serviceType'] != null) {
+       final sType = _captain!['serviceType'];
+       return sType == 'Cab' ? 'Car' : sType;
+    }
+
+    // 2. Fallback to Vehicle Fleet logic
     if (_captain == null || _captain!['vehicles'] == null) return null;
     final List vehicles = _captain!['vehicles'];
     if (vehicles.isEmpty) return null;

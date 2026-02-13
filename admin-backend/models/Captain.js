@@ -9,6 +9,11 @@ const captainSchema = new mongoose.Schema({
         type: String,
         enum: ['acting_driver', 'rental_only', 'acting_driver_self_vehicle']
     }],
+    registeredServiceTypes: [{
+        type: String,
+        enum: ['Car', 'Auto', 'Bike', 'Truck']
+    }],
+    serviceType: { type: String, enum: ['Car', 'Auto', 'Bike', 'Truck'] },
     profileImage: { type: String },
     dob: { type: Date },
     gender: { type: String, enum: ['male', 'female', 'other'] },

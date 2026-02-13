@@ -63,6 +63,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   String? _remoteId;
   String? _remotePan;
   String? _remoteBank;
+  String _serviceType = 'Car'; // Default for acting_driver
 
   final ImagePicker _picker = ImagePicker();
 
@@ -127,6 +128,9 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           data.type = type == 'Cab' ? 'Car' : type;
           _addedVehicles.add(data);
         }
+      }
+      if (captain['serviceType'] != null) {
+        _serviceType = captain['serviceType'];
       }
     }
   }
@@ -249,7 +253,12 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           return false;
         }
         break;
-      case 3:
+      case 3: // Service Type (Acting Driver)
+        if (_serviceType.isEmpty) {
+           _serviceType = 'Car'; // Default
+        }
+        break;
+      case 4: // Vehicle Details (Rental/Self Vehicle)
         final captain = Provider.of<CaptainProvider>(context, listen: false).captain;
         final types = List<String>.from(captain?['captainTypes'] ?? []);
         bool needsVehicle = types.contains('acting_driver_self_vehicle') || types.contains('rental_only');
@@ -259,12 +268,13 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
             _showError('Please add at least one vehicle');
             return false;
           }
+          // ... validaton loop ...
           for (var v in _addedVehicles) {
             if (v.model.text.isEmpty || v.plate.text.isEmpty) {
               _showError('Please fill model and plate for all vehicles');
               return false;
             }
-            if (v.rc == null && (v.remoteRc == null || v.remoteRc!.isEmpty || v.remoteRc == "[IMAGE]")) {
+             if (v.rc == null && (v.remoteRc == null || v.remoteRc!.isEmpty || v.remoteRc == "[IMAGE]")) {
               _showError('Please upload RC for vehicle ${v.plate.text}');
               return false;
             }
@@ -279,7 +289,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           }
         }
         break;
-      case 4:
+      case 5:
         if (_bankNameController.text.isEmpty || _bankAccountController.text.isEmpty || _bankIfscController.text.isEmpty) {
           _showError('Please fill out your bank details');
           return false;
@@ -355,6 +365,13 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         });
       }
 
+      // Determine correct serviceType based on role
+      final types = List<String>.from(captain?['captainTypes'] ?? []);
+      String finalServiceType = _serviceType;
+      if (types.contains('acting_driver_self_vehicle') && _addedVehicles.isNotEmpty && _addedVehicles[0].type != null) {
+         finalServiceType = _addedVehicles[0].type!;
+      }
+
       final updateData = {
         'name': _nameController.text,
         'password': _passwordController.text.isNotEmpty ? _passwordController.text : null,
@@ -380,6 +397,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         'idProofImage': idBase64,
         'panCardImage': panBase64,
         'vehicles': vehiclesData,
+        'serviceType': finalServiceType, // Add service type for acting drivers
         'bankDetails': {
           'accountHolderName': _bankHolderController.text,
           'accountNumber': _bankAccountController.text,
@@ -433,12 +451,18 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     
     List<int> steps = [0, 1, 2]; // Personal (0), Contacts (1), Legal (2)
     
-    // Add Vehicle step (3) only if role requires it
-    if (types.contains('acting_driver_self_vehicle') || types.contains('rental_only')) {
+
+    // Step 3: Service Type (Only for 'acting_driver')
+    if (types.contains('acting_driver')) {
       steps.add(3);
     }
+
+    // Step 4: Vehicle Details (For 'rental_only' OR 'acting_driver_self_vehicle')
+    if (types.contains('acting_driver_self_vehicle') || types.contains('rental_only')) {
+      steps.add(4);
+    }
     
-    steps.add(4); // Bank (4)
+    steps.add(5); // Bank (5)
     return steps;
   }
 
@@ -479,10 +503,42 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       case 0: return _stepPersonal();
       case 1: return _stepContacts();
       case 2: return _stepDocuments();
-      case 3: return _stepVehicle();
-      case 4: return _stepBank();
+      case 3: return _stepServiceType();
+      case 4: return _stepVehicle();
+      case 5: return _stepBank();
       default: return Container();
     }
+  }
+
+  Widget _stepServiceType() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Service Details', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+         const Text(
+          'Select the type of vehicle you will be driving as an Acting Driver.',
+          style: TextStyle(color: Colors.grey, fontSize: 14),
+        ),
+        const SizedBox(height: 24),
+        DropdownButtonFormField<String>(
+          value: _serviceType,
+          items: const [
+            DropdownMenuItem(value: 'Car', child: Text('Car / Cab')),
+            DropdownMenuItem(value: 'Auto', child: Text('Auto')),
+            DropdownMenuItem(value: 'Bike', child: Text('Bike')),
+          ],
+          onChanged: (val) => setState(() => _serviceType = val!),
+          decoration: InputDecoration(
+            labelText: 'Vehicle Type',
+            prefixIcon: const Icon(Icons.directions_car, color: AppColors.primary),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            filled: true,
+            fillColor: Colors.white,
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _stepPersonal() {
@@ -566,6 +622,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 
   Widget _stepVehicle() {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // ... existing vehicle form ...
       Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [

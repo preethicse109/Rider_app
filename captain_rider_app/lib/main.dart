@@ -5,6 +5,8 @@ import 'utils/app_colors.dart';
 import 'screens/splash_screen.dart';
 import 'providers/captain_provider.dart';
 
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
@@ -27,6 +29,7 @@ class CaptainRiderApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigatorKey,
       title: 'Captain Rider',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(

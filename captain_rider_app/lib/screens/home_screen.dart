@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
+import '../main.dart'; // Access navigatorKey
 import '../utils/app_colors.dart';
 import '../providers/captain_provider.dart';
 import 'profile_screen.dart';
@@ -83,18 +84,18 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       Position position = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
       
-      if (!isRideActive) {
+      // Map animation only if on this screen (simplification: if mounted)
+      if (!isRideActive && mounted && ModalRoute.of(context)?.isCurrent == true) {
         mapController.animateCamera(CameraUpdate.newLatLng(LatLng(position.latitude, position.longitude)));
       }
 
       // Sync location to backend so rider can see it
       final provider = Provider.of<CaptainProvider>(context, listen: false);
       final captainId = provider.captain?['_id'];
-      final vehicleType = provider.primaryVehicleType;
+      final vehicleType = provider.primaryVehicleType; // Now handles acting driver serviceType
       
       if (captainId != null) {
-        debugPrint("Syncing location for Captain: $captainId at ${position.latitude}, ${position.longitude}");
-        // Run in background / don't await strictly to avoid blocking UI or polling
+        // Run in background
         ApiService.updateCaptainStatus(captainId, {
           'location': {
             'type': 'Point',
@@ -104,7 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
  
       if (vehicleType == null) {
-        debugPrint("No vehicle type found for captain. Skipping ride fetch.");
+        debugPrint("No vehicle/service type found for captain. Skipping ride fetch.");
         return;
       }
 
@@ -118,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // Filter for requested rides with no captain assigned
         final requestedRides = rides.where((r) {
            bool statusMatch = r['status'] == 'requested' && r['captain'] == null;
-           // Double check vehicle type match client side to be 
+           // Double check vehicle type match client side
            String reqType = r['vehicleType'] ?? '';
            if (reqType == 'Cab') reqType = 'Car';
            String myType = vehicleType;
@@ -128,13 +129,11 @@ class _HomeScreenState extends State<HomeScreen> {
            return statusMatch && typeMatch;
         }).toList();
         
-        if (requestedRides.isNotEmpty && mounted) {
+        if (requestedRides.isNotEmpty) {
           debugPrint("Found ${requestedRides.length} matching rides!");
-          // Show the first one found (which is nearest now due to backend sort)
+          // Show the first one found
           final ride = requestedRides[0];
           _showIncomingRequest(ride);
-        } else {
-           debugPrint("No matching rides found amongst ${rides.length} candidates.");
         }
       } catch(e) {
          debugPrint("Skipping ride update due to error: $e");
@@ -767,11 +766,16 @@ class _HomeScreenState extends State<HomeScreen> {
   void _showIncomingRequest(Map<String, dynamic> ride) {
     if (_isRequestShowing) return;
     _isRequestShowing = true;
+    
+    // Use Global Navigator Key to find top-most context
+    final context = navigatorKey.currentContext; // Access global key from main.dart
+    if (context == null) return;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      useRootNavigator: true, // IMPORTANT: Show above everything
       builder: (context) => RideRequestSheet(
         ride: ride,
         onAccept: () async {
@@ -782,8 +786,16 @@ class _HomeScreenState extends State<HomeScreen> {
             isRideActive = true;
             rideStatus = 'pickup';
           });
-          _addMarkers();
+          // Only add markers if map controller is available (e.g. we are on home screen)
+          if (mounted) _addMarkers(); 
           _isRequestShowing = false;
+          // Navigate to Home if not there?
+          // For now, assume global popup handles acceptance, but user might be on Profile.
+          // Acceptance updates state in HomeScreen, but if we are on Profile, we won't see map.
+          // We should probably navigate to Home after acceptance.
+          if (navigatorKey.currentState?.canPop() == true) {
+             navigatorKey.currentState?.popUntil((route) => route.isFirst); // Go to Home
+          }
         },
         onReject: () {
           _isRequestShowing = false;
