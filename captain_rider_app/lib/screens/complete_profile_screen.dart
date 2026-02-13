@@ -123,6 +123,8 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           data.remoteInsurance = v['insuranceImage'];
           data.remotePermit = v['permitImage'];
           data.remotePhoto = v['vehicleFrontImage'];
+          final String type = v['type'] ?? 'Bike';
+          data.type = type == 'Cab' ? 'Car' : type;
           _addedVehicles.add(data);
         }
       }
@@ -336,10 +338,15 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       final String? bankBase64 = _passbookImage != null ? await _toBase64(_passbookImage) : _cleanValue(captain?['bankDetails']?['passbookImage']);
 
       List<Map<String, dynamic>> vehiclesData = [];
-      for (var v in _addedVehicles) {
+
+      for (int i = 0; i < _addedVehicles.length; i++) {
+        final v = _addedVehicles[i];
         vehiclesData.add({
           'model': v.model.text,
           'plateNumber': v.plate.text,
+          'color': 'white', // Default color if not provided
+          'type': v.type, // Sending the selected type
+          'isPrimary': i == 0, // Assume first is primary for now
           'rcImage': v.rc != null ? await _toBase64(v.rc) : _cleanValue(v.remoteRc),
           'insuranceImage': v.insurance != null ? await _toBase64(v.insurance) : _cleanValue(v.remoteInsurance),
           'permitImage': v.permit != null ? await _toBase64(v.permit) : _cleanValue(v.remotePermit),
@@ -593,6 +600,23 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                 ],
               ),
               const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                value: v.type,
+                items: const [
+                  DropdownMenuItem(value: 'Bike', child: Text('Bike')),
+                  DropdownMenuItem(value: 'Auto', child: Text('Auto')),
+                  DropdownMenuItem(value: 'Car', child: Text('Car / Cab')),
+                ],
+                onChanged: (val) => setState(() => v.type = val),
+                 decoration: InputDecoration(
+                  labelText: 'Vehicle Type',
+                  prefixIcon: const Icon(Icons.directions_car, color: AppColors.primary),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  filled: true,
+                  fillColor: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 12),
               _field('Vehicle Model', Icons.car_repair, v.model),
               const SizedBox(height: 12),
               _field('Plate Number', Icons.tag, v.plate),
@@ -743,6 +767,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 class VehicleData {
   final TextEditingController model = TextEditingController();
   final TextEditingController plate = TextEditingController();
+  String? type = 'Bike'; // Default to Bike
   File? rc;
   File? insurance;
   File? permit;

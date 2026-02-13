@@ -51,10 +51,13 @@ class ApiService {
   }
 
   // --- Captain Specific API ---
-  static Future<List<dynamic>> getPendingRides({double? lat, double? lon}) async {
+  static Future<List<dynamic>> getPendingRides({double? lat, double? lon, String? vehicleType}) async {
     String query = '';
     if (lat != null && lon != null) {
-      query = '?lat=$lat&lon=$lon&radius=5000';
+      query = '?lat=$lat&lon=$lon&radius=10000'; // Increased radius to 10km for better matching
+      if (vehicleType != null && vehicleType.isNotEmpty) {
+        query += '&vehicleType=$vehicleType';
+      }
     }
     final uri = Uri.parse('$baseUrl/rides$query');
     print("Fetching rides from: $uri"); // Debug log

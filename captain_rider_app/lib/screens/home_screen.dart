@@ -83,13 +83,15 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       Position position = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
       
-      // Update map to current location if idle
       if (!isRideActive) {
         mapController.animateCamera(CameraUpdate.newLatLng(LatLng(position.latitude, position.longitude)));
       }
 
       // Sync location to backend so rider can see it
-      final captainId = Provider.of<CaptainProvider>(context, listen: false).captain?['_id'];
+      final provider = Provider.of<CaptainProvider>(context, listen: false);
+      final captainId = provider.captain?['_id'];
+      final vehicleType = provider.primaryVehicleType;
+      
       if (captainId != null) {
         debugPrint("Syncing location for Captain: $captainId at ${position.latitude}, ${position.longitude}");
         // Run in background / don't await strictly to avoid blocking UI or polling
@@ -100,20 +102,39 @@ class _HomeScreenState extends State<HomeScreen> {
           }
         }).catchError((e) => debugPrint("Loc update failed: $e"));
       }
+ 
+      if (vehicleType == null) {
+        debugPrint("No vehicle type found for captain. Skipping ride fetch.");
+        return;
+      }
 
-      final maxDistance = 5000; // 5km
       try {
         final rides = await ApiService.getPendingRides(
             lat: position.latitude, 
-            lon: position.longitude
+            lon: position.longitude,
+            vehicleType: vehicleType,
         );
+        
         // Filter for requested rides with no captain assigned
-        final requestedRides = rides.where((r) => r['status'] == 'requested' && r['captain'] == null).toList();
+        final requestedRides = rides.where((r) {
+           bool statusMatch = r['status'] == 'requested' && r['captain'] == null;
+           // Double check vehicle type match client side to be 
+           String reqType = r['vehicleType'] ?? '';
+           if (reqType == 'Cab') reqType = 'Car';
+           String myType = vehicleType;
+           if (myType == 'Cab') myType = 'Car';
+           
+           bool typeMatch = reqType == myType;
+           return statusMatch && typeMatch;
+        }).toList();
         
         if (requestedRides.isNotEmpty && mounted) {
+          debugPrint("Found ${requestedRides.length} matching rides!");
           // Show the first one found (which is nearest now due to backend sort)
           final ride = requestedRides[0];
           _showIncomingRequest(ride);
+        } else {
+           debugPrint("No matching rides found amongst ${rides.length} candidates.");
         }
       } catch(e) {
          debugPrint("Skipping ride update due to error: $e");

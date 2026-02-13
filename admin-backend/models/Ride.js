@@ -22,6 +22,7 @@ const rideSchema = new mongoose.Schema({
         enum: ['requested', 'accepted', 'arrived', 'on_trip', 'completed', 'cancelled'],
         default: 'requested'
     },
+    vehicleType: { type: String, required: true },
     otp: { type: String },
     rating: { type: Number },
     review: { type: String },

@@ -11,6 +11,21 @@ class CaptainProvider with ChangeNotifier {
   String? get token => _token;
 
   bool get isAuthenticated => _token != null;
+  
+  String? get primaryVehicleType {
+    if (_captain == null || _captain!['vehicles'] == null) return null;
+    final List vehicles = _captain!['vehicles'];
+    if (vehicles.isEmpty) return null;
+    
+    // Find primary vehicle
+    final primaryVehicle = vehicles.firstWhere(
+      (v) => v['isPrimary'] == true,
+      orElse: () => vehicles.first,
+    );
+    
+    final type = primaryVehicle['type'];
+    return type == 'Cab' ? 'Car' : type;
+  }
 
   CaptainProvider() {
     _loadSession();

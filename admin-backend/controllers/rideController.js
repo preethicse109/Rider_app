@@ -3,23 +3,32 @@ const Captain = require('../models/Captain');
 
 exports.getAllRides = async (req, res) => {
     try {
-        const { lat, lon, radius } = req.query;
+        const { lat, lon, radius, vehicleType } = req.query;
+        let query = {
+            status: 'requested',
+            captain: null
+        };
+
+        if (vehicleType) {
+            if (vehicleType === 'Car' || vehicleType === 'Cab') {
+                query.vehicleType = { $in: ['Car', 'Cab'] };
+            } else {
+                query.vehicleType = vehicleType;
+            }
+        }
 
         if (lat && lon) {
-            const rides = await Ride.find({
-                pickupLocation: {
-                    $near: {
-                        $geometry: {
-                            type: 'Point',
-                            coordinates: [parseFloat(lon), parseFloat(lat)]
-                        },
-                        $maxDistance: parseInt(radius) || 5000
-                    }
-                },
-                status: 'requested',
-                captain: null
-            }).populate('rider').limit(10);
+            query.pickupLocation = {
+                $near: {
+                    $geometry: {
+                        type: 'Point',
+                        coordinates: [parseFloat(lon), parseFloat(lat)]
+                    },
+                    $maxDistance: parseInt(radius) || 5000
+                }
+            };
 
+            const rides = await Ride.find(query).populate('rider').limit(10);
             return res.json(rides);
         }
 

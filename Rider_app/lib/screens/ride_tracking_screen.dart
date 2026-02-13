@@ -72,10 +72,10 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
     // Parse GeoJSON or old format
     final pickup = _getLatLng(_rideData?['pickupLocation']);
     final dest = _getLatLng(_rideData?['destinationLocation']);
-    final captainLoc = _getLatLng(captain?['location']); // Assuming captain has location
+    final captainLoc = _getLatLng(captain?['location']); 
 
-    // Use captain location if available, else pickup
-    final driverLoc = captainLoc ?? pickup; 
+    // Use captain location if available, else pickup, else fallback
+    final driverLoc = captainLoc ?? pickup ?? const LatLng(12.9716, 77.5946); 
 
     String statusText = "Looking for nearby captains...";
     String statusSubtext = "Please wait";
@@ -115,25 +115,27 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
               ),
               MarkerLayer(
                 markers: [
-                  if (captain != null && captainLoc != null)
+                  if (captainLoc != null)
                     Marker(
                       point: captainLoc,
                       width: 50,
                       height: 50,
                       child: const Icon(Icons.directions_car, color: Colors.blue, size: 40),
                     ),
-                  Marker(
-                    point: pickup,
-                    width: 50,
-                    height: 50,
-                    child: const Icon(Icons.location_on, color: Colors.green, size: 40),
-                  ),
-                  Marker(
-                    point: dest,
-                    width: 50,
-                    height: 50,
-                    child: const Icon(Icons.flag, color: Colors.red, size: 40),
-                  ),
+                  if (pickup != null)
+                    Marker(
+                      point: pickup,
+                      width: 50,
+                      height: 50,
+                      child: const Icon(Icons.location_on, color: Colors.green, size: 40),
+                    ),
+                  if (dest != null)
+                    Marker(
+                      point: dest,
+                      width: 50,
+                      height: 50,
+                      child: const Icon(Icons.flag, color: Colors.red, size: 40),
+                    ),
                 ],
               ),
             ],
@@ -285,9 +287,8 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
     );
   }
   
-  LatLng _getLatLng(dynamic locationData) {
-    const fallback = LatLng(12.9716, 77.5946);
-    if (locationData == null || locationData is! Map) return fallback;
+  LatLng? _getLatLng(dynamic locationData) {
+    if (locationData == null || locationData is! Map) return null;
     
     // Handle GeoJSON
     if (locationData['coordinates'] is List && (locationData['coordinates'] as List).length >= 2) {
@@ -307,7 +308,7 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
       );
     }
     
-    return fallback;
+    return null;
   }
 
   void _showReviewDialog() {

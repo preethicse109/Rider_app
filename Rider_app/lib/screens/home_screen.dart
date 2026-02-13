@@ -144,7 +144,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       final response = await ApiService.getNearbyCaptains(
         latitude: searchPoint.latitude,
         longitude: searchPoint.longitude,
-        vehicleType: widget.vehicleType,
+        vehicleType: widget.vehicleType == 'Cab' ? 'Car' : widget.vehicleType,
         serviceType: widget.serviceType,
       );
       
@@ -581,6 +581,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         'fare': fare,
         'distance': "${distanceKm.toStringAsFixed(1)} km",
         'duration': "$durationMin min",
+        'vehicleType': _selectedRideType == 'Cab' ? 'Car' : _selectedRideType,
         'status': 'requested',
       };
 
