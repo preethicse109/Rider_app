@@ -1,16 +1,222 @@
 
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:rider_app/providers/auth_provider.dart';
 import 'package:rider_app/screens/home_screen.dart';
 import 'package:rider_app/screens/safety_screen.dart';
 import 'package:rider_app/screens/services_screen.dart';
 import 'package:rider_app/screens/service_selection_screen.dart';
+import 'package:rider_app/services/api_service.dart';
 
-class LandingScreen extends StatelessWidget {
+class LandingScreen extends StatefulWidget {
   final VoidCallback? onProfileTap;
   const LandingScreen({super.key, this.onProfileTap});
+
+  @override
+  State<LandingScreen> createState() => _LandingScreenState();
+}
+
+class _LandingScreenState extends State<LandingScreen> {
+  final MapController _mapController = MapController();
+  LatLng _currentLocation = const LatLng(12.9716, 77.5946); // Bangalore default
+  List<Marker> _markers = [];
+  bool _isLoadingMap = true;
+  Timer? _refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeLocation();
+    // Refresh nearby drivers every 30 seconds
+    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) => _fetchNearbyCaptains());
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _initializeLocation() async {
+    bool serviceEnabled;
+    LocationPermission permission;
+
+    serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) return;
+
+    permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) return;
+    }
+
+    if (permission == LocationPermission.deniedForever) return;
+
+    try {
+      Position position = await Geolocator.getCurrentPosition();
+      if (mounted) {
+        setState(() {
+          _currentLocation = LatLng(position.latitude, position.longitude);
+          _isLoadingMap = false;
+        });
+        _mapController.move(_currentLocation, 14.0);
+        _fetchNearbyCaptains();
+      }
+    } catch (e) {
+      debugPrint("Error getting location: $e");
+    }
+  }
+
+  Future<void> _fetchNearbyCaptains() async {
+    try {
+      final response = await ApiService.getNearbyCaptains(
+        latitude: _currentLocation.latitude,
+        longitude: _currentLocation.longitude,
+        radius: 5000, 
+      );
+
+      if (mounted) {
+        final List<dynamic> drivers = response['drivers'] ?? [];
+        _updateMarkers(drivers);
+      }
+    } catch (e) {
+      debugPrint("Error fetching nearby captains: $e");
+    }
+  }
+
+  void _updateMarkers(List<dynamic> drivers) {
+    List<Marker> newMarkers = [];
+
+    // Add User Current Location Marker (Pulse Effect)
+    newMarkers.add(
+      Marker(
+        point: _currentLocation,
+        width: 20, height: 20,
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.blue.withOpacity(0.5),
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 2),
+            boxShadow: [BoxShadow(color: Colors.blue.withOpacity(0.3), blurRadius: 10, spreadRadius: 2)],
+          ),
+          child: Center(
+            child: Container(
+              width: 10, height: 10,
+              decoration: const BoxDecoration(color: Colors.blue, shape: BoxShape.circle),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    for (var driver in drivers) {
+      final location = driver['location'];
+      if (location == null || location['coordinates'] == null || location['coordinates'].length < 2) continue;
+
+      final double lat = (location['coordinates'][1] as num).toDouble();
+      final double lng = (location['coordinates'][0] as num).toDouble();
+
+      // Determine Icon based on Vehicle Type or Acting Driver Role
+      Widget iconWidget = _getDriverIcon(driver);
+
+      newMarkers.add(
+        Marker(
+          point: LatLng(lat, lng),
+          width: 40,
+          height: 40,
+          child: iconWidget,
+        ),
+      );
+    }
+
+    setState(() {
+      _markers = newMarkers;
+    });
+  }
+
+  Widget _getDriverIcon(dynamic driver) {
+    // Prioritize the current active service type of the captain
+    String? currentService = driver['serviceType']; 
+    
+    // 1. If currently in Acting Driver mode
+    if (currentService == 'acting_driver') {
+      return Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 4)],
+        ),
+        padding: const EdgeInsets.all(4),
+        child: const Icon(Icons.person_rounded, color: Colors.orange, size: 20),
+      );
+    }
+
+    IconData iconData = Icons.local_taxi;
+    Color color = Colors.black;
+    String? vehicleTypeToDisplay;
+
+    // 2. If currently in a specific Vehicle mode
+    if (currentService != null && ['Bike', 'Auto', 'Car', 'Cab', 'Truck'].contains(currentService)) {
+      vehicleTypeToDisplay = currentService;
+    } 
+    // 3. Fallback: Check registered vehicles if serviceType isn't explicit
+    else if (driver['vehicles'] != null && (driver['vehicles'] as List).isNotEmpty) {
+      vehicleTypeToDisplay = driver['vehicles'][0]['type'];
+    }
+
+    if (vehicleTypeToDisplay != null) {
+      switch (vehicleTypeToDisplay) {
+        case 'Bike':
+          iconData = Icons.motorcycle_rounded;
+          color = Colors.blue;
+          break;
+        case 'Auto':
+          iconData = Icons.electric_rickshaw_rounded;
+          color = Colors.green;
+          break;
+        case 'Cab':
+        case 'Car':
+          iconData = Icons.directions_car_rounded;
+          color = Colors.black87;
+          break;
+        case 'Truck':
+          iconData = Icons.local_shipping_rounded;
+          color = Colors.indigo;
+          break;
+        default:
+          iconData = Icons.directions_car_rounded;
+      }
+    } else {
+      // 4. Fallback: Check for acting driver capability if no vehicle found
+      final List types = driver['captainTypes'] ?? [];
+      if (types.contains('acting_driver')) {
+        return Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 4)],
+          ),
+          padding: const EdgeInsets.all(4),
+          child: const Icon(Icons.person_rounded, color: Colors.orange, size: 20),
+        );
+      }
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 4, offset: const Offset(0, 2))],
+      ),
+      padding: const EdgeInsets.all(6),
+      child: Icon(iconData, color: color, size: 20),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,35 +234,50 @@ class LandingScreen extends StatelessWidget {
       backgroundColor: const Color(0xFFF8F9FA),
       body: Stack(
         children: [
-          // 1. Map Background (Responsive Height)
+          // 1. Live Map Background
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: screenHeight * 0.38,
-            child: Image.network(
-              "https://images.unsplash.com/photo-1569336415962-a4bd9f69cd83?w=800&q=80", 
-              fit: BoxFit.cover,
+            height: screenHeight * 0.45, // Slightly taller to peek behind content
+            child: FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: _currentLocation,
+                initialZoom: 14.5,
+                interactionOptions: const InteractionOptions(
+                  flags: InteractiveFlag.none, // Static map background (non-interactive)
+                  // Remove 'flags' if you want user to pan/zoom, but for landing page header, static is often better context
+                ),
+              ),
+              children: [
+                TileLayer(
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'com.example.rider_app',
+                ),
+                MarkerLayer(markers: _markers),
+              ],
             ),
           ),
-          // Gradient Overlay
+          
+          // Gradient Overlay to ensure text readability and fade into white body
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: screenHeight * 0.5,      
+            height: screenHeight * 0.46,      
             child: Container(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Colors.white.withOpacity(0.9),
-                    Colors.white.withOpacity(0.6),
-                    Colors.transparent,
+                    Colors.white.withOpacity(0.8),
+                    Colors.white.withOpacity(0.3),
+                    const Color(0xFFF8F9FA).withOpacity(0.6),
                     const Color(0xFFF8F9FA),
                   ],
-                  stops: const [0.0, 0.3, 0.6, 1.0],
+                  stops: const [0.0, 0.4, 0.7, 1.0],
                 ),
               ),
             ),
@@ -168,7 +389,7 @@ class LandingScreen extends StatelessWidget {
             ),
           ),
           GestureDetector(
-            onTap: onProfileTap,
+            onTap: widget.onProfileTap,
             child: Container(
               padding: const EdgeInsets.all(2),
               decoration: BoxDecoration(
@@ -181,11 +402,12 @@ class LandingScreen extends StatelessWidget {
               child: CircleAvatar(
                 radius: padding > 30 ? 25 : 20,
                 backgroundColor: Colors.amber,
-                child: Icon(
+                backgroundImage: img.startsWith('http') ? NetworkImage(img) : null,
+                child: !img.startsWith('http') ? Icon(
                   Icons.person_rounded, 
                   color: Colors.black, 
                   size: padding > 30 ? 30 : 24
-                ),
+                ) : null,
               ),
             ),
           ),

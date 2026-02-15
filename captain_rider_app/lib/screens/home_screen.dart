@@ -97,19 +97,14 @@ class _HomeScreenState extends State<HomeScreen> {
       final List<dynamic> types = provider.captain?['captainTypes'] ?? [];
       
       String? serviceTypeFilter;
+      // Determine service capabilities
       if (types.contains('rental_only') && !types.contains('acting_driver') && !types.contains('acting_driver_self_vehicle')) {
         serviceTypeFilter = 'rental';
       } else if (types.contains('acting_driver') || types.contains('acting_driver_self_vehicle')) {
-        // Acting drivers specifically want acting requests, unless they toggle?
-        // Assuming 'acting_driver' requests.
-        // If they are generic drivers, serviceType might be null?
-        // Let's rely on what we set in profile.
-        // Actually, for Acting Drivers, we should prioritize `acting_driver` serviceType matching.
         serviceTypeFilter = 'acting_driver';
       }
 
       if (captainId != null) {
-        // ... location update ...
         ApiService.updateCaptainStatus(captainId, {
           'location': {
             'type': 'Point',
@@ -118,8 +113,11 @@ class _HomeScreenState extends State<HomeScreen> {
         }).catchError((e) => debugPrint("Loc update failed: $e"));
       }
  
+      // If we have no vehicle and no specific service role, we can't fetch meaningful rides
       if (vehicleType == null && serviceTypeFilter == null) {
-        debugPrint("No vehicle/service type found for captain. Skipping ride fetch.");
+        // However, if we are just a 'Driver' with no vehicle allocated yet? 
+        // We probably shouldn't show anything.
+        // debugPrint("No vehicle/service type found for captain. Skipping ride fetch.");
         return;
       }
 
@@ -134,14 +132,19 @@ class _HomeScreenState extends State<HomeScreen> {
         // Filter for requested rides with no captain assigned
         final requestedRides = rides.where((r) {
            bool statusMatch = r['status'] == 'requested' && r['captain'] == null;
-           // Double check vehicle type match client side
+           
+           // Relaxed Client-Side Filtering:
+           // We trust the backend to return rides matching EITHER our vehicleType OR our serviceTypeFilter.
+           // Previously, strict matching (reqType == myType) blocked Acting Driver requests (Car) for Bike captains.
+           /*
            String reqType = r['vehicleType'] ?? '';
            if (reqType == 'Cab') reqType = 'Car';
            String myType = vehicleType ?? '';
            if (myType == 'Cab') myType = 'Car';
-           
            bool typeMatch = reqType == myType;
-           return statusMatch && typeMatch;
+           */
+           
+           return statusMatch; // && typeMatch; Removed strict check
         }).toList();
         
         if (requestedRides.isNotEmpty) {
@@ -451,7 +454,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // If they have rental role (even if pure rental), show tabs so they can access Map + Rentals
     // "show my vehicle in separate page that has named as rent next to map"
     if (hasRentalRole) {
-      return Container(    b   
+      return Container(    
         decoration: BoxDecoration(
           color: Colors.white,
           boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))],
@@ -505,7 +508,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   size: 32,
                 ),
                 const SizedBox(width: 16),
-                Expanded(
+                Expanded(     
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

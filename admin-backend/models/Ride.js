@@ -23,6 +23,7 @@ const rideSchema = new mongoose.Schema({
         default: 'requested'
     },
     vehicleType: { type: String, required: true },
+    serviceType: { type: String }, // 'acting_driver', 'rental', 'normal'
     otp: { type: String },
     rating: { type: Number },
     review: { type: String },

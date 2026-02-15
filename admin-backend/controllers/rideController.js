@@ -3,28 +3,17 @@ const Captain = require('../models/Captain');
 
 exports.getAllRides = async (req, res) => {
     try {
-        const { lat, lon, radius, vehicleType } = req.query;
-        let query = {
+        const { lat, lon, radius, vehicleType, serviceType } = req.query;
+
+        // Base query: requested rides with no captain
+        let baseQuery = {
             status: 'requested',
             captain: null
         };
 
-        if (vehicleType) {
-            if (vehicleType === 'Car' || vehicleType === 'Cab') {
-                query.vehicleType = { $in: ['Car', 'Cab'] };
-            } else {
-                query.vehicleType = vehicleType;
-            }
-        }
-
-        // Filter by serviceType (acting_driver, rental)
-        const { serviceType } = req.query;
-        if (serviceType) {
-            query.serviceType = serviceType;
-        }
-
+        // Geo-spatial constraint (Must be top-level or used carefully)
         if (lat && lon) {
-            query.pickupLocation = {
+            baseQuery.pickupLocation = {
                 $near: {
                     $geometry: {
                         type: 'Point',
@@ -33,18 +22,37 @@ exports.getAllRides = async (req, res) => {
                     $maxDistance: parseInt(radius) || 5000
                 }
             };
-
-            const rides = await Ride.find(query).populate('rider').limit(10);
-            return res.json(rides);
         }
 
-        // Admin or fallback: Return all (or paginated)
-        const rides = await Ride.find()
-            .populate('rider')
-            .populate('captain')
-            .sort({ createdAt: -1 })
-            .limit(50);
+        // Build capability criteria
+        const capabilityConditions = [];
 
+        if (vehicleType) {
+            if (vehicleType === 'Car' || vehicleType === 'Cab') {
+                capabilityConditions.push({ vehicleType: { $in: ['Car', 'Cab'] } });
+            } else {
+                capabilityConditions.push({ vehicleType: vehicleType });
+            }
+        }
+
+        if (serviceType) {
+            capabilityConditions.push({ serviceType: serviceType });
+        }
+
+        // Combine logic: Geo AND (Vehicle OR Service)
+        let finalQuery = baseQuery;
+
+        if (capabilityConditions.length > 0) {
+            // If both present, user wants to see matches for ANY of their roles
+            if (capabilityConditions.length > 1) {
+                finalQuery.$or = capabilityConditions;
+            } else {
+                // Single condition, just merge it
+                finalQuery = { ...baseQuery, ...capabilityConditions[0] };
+            }
+        }
+
+        const rides = await Ride.find(finalQuery).populate('rider').limit(20);
         res.json(rides);
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -218,6 +226,15 @@ exports.deleteRiderHistory = async (req, res) => {
     try {
         await Ride.deleteMany({ rider: req.params.riderId });
         res.json({ message: 'All ride history cleared' });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+};
+
+exports.deleteAllRides = async (req, res) => {
+    try {
+        await Ride.deleteMany({});
+        res.json({ message: 'All rides cleared successfully' });
     } catch (err) {
         res.status(500).json({ message: err.message });
     }

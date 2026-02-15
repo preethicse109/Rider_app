@@ -9,6 +9,7 @@ router.get('/captain/:captainId', rideController.getCaptainRides);
 router.get('/:id', rideController.getRideById); // Generic later
 router.get('/captain-reviews/:captainId', rideController.getCaptainReviews);
 router.patch('/:id', rideController.updateRideStatus);
+router.delete('/clear/all', rideController.deleteAllRides); // Specific route before generic ':id'
 router.delete('/:id', rideController.deleteRide);
 router.delete('/rider/:riderId/clear', rideController.deleteRiderHistory);
 
