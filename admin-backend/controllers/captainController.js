@@ -46,6 +46,11 @@ exports.updateCaptain = async (req, res) => {
             delete updateData.password;
         }
 
+        // Automatically sync availability when isOnline is toggled
+        if (updateData.isOnline !== undefined) {
+            updateData.availability = updateData.isOnline ? 'available' : 'offline';
+        }
+
         // Prevent overwriting with null/empty values
         Object.keys(updateData).forEach(key => {
             if (updateData[key] === null || updateData[key] === '') {
@@ -53,8 +58,24 @@ exports.updateCaptain = async (req, res) => {
             }
         });
 
+        // --- Sync Professional Expertise (Acting Driver Roles) ---
+        const expertiseSet = new Set(updateData.registeredServiceTypes || captain.registeredServiceTypes || []);
+        const roles = updateData.captainTypes || captain.captainTypes || [];
+        const hasActingRole = roles.includes('acting_driver') || roles.includes('acting_driver_self_vehicle');
+
+        if (hasActingRole) {
+            const sType = updateData.serviceType || captain.serviceType;
+            if (sType) {
+                let norm = sType.charAt(0).toUpperCase() + sType.slice(1).toLowerCase();
+                if (norm === 'Cab') norm = 'Car';
+                expertiseSet.add(norm);
+            }
+        }
+
+        // We store the union of requested and existing expertise
+        updateData.registeredServiceTypes = Array.from(expertiseSet);
+
         // --- Role-Based Validation ---
-        // If the update includes setting status to 'pending' (submission), validate requirements
         if (updateData.status === 'pending') {
             const roles = captain.captainTypes; // Roles are usually set during initial OTP/Register phase
             const isDriver = roles.includes('acting_driver') || roles.includes('acting_driver_self_vehicle');
@@ -185,51 +206,79 @@ exports.getNearbyDrivers = async (req, res) => {
             return res.status(400).json({ message: 'Longitude and latitude required' });
         }
 
-        const query = {
-            availability: 'available',
-            status: 'active',
-            location: {
-                $near: {
-                    $geometry: {
-                        type: 'Point',
-                        coordinates: [parseFloat(longitude), parseFloat(latitude)]
-                    },
-                    $maxDistance: parseInt(radius) // meters
+        const conditions = [
+            {
+                location: {
+                    $near: {
+                        $geometry: {
+                            type: 'Point',
+                            coordinates: [parseFloat(longitude), parseFloat(latitude)]
+                        },
+                        $maxDistance: parseInt(radius)
+                    }
+                }
+            },
+            { status: { $in: ['active', 'pending'] } },
+            {
+                $or: [
+                    { availability: 'available' },
+                    { isOnline: true }
+                ]
+            }
+        ];
+
+        if (serviceType) {
+            if (serviceType === 'acting_driver') {
+                conditions.push({ captainTypes: { $in: ['acting_driver', 'acting_driver_self_vehicle'] } });
+            } else if (serviceType === 'rental') {
+                conditions.push({ captainTypes: { $in: ['rental_only', 'acting_driver_self_vehicle'] } });
+            }
+        } else if (captainType) {
+            conditions.push({ captainTypes: Array.isArray(captainType) ? { $in: captainType } : captainType });
+        }
+
+        if (vehicleType) {
+            const typeRegex = new RegExp(`^${vehicleType}$`, 'i');
+            if (serviceType === 'acting_driver') {
+                // VERY STRICT: Match only against their active service role
+                // registeredServiceTypes is now secondary/legacy for pure acting drivers
+                conditions.push({ serviceType: typeRegex });
+            } else if (serviceType === 'rental') {
+                conditions.push({ 'vehicles.type': typeRegex });
+            } else {
+                conditions.push({
+                    $or: [
+                        { 'vehicles.type': typeRegex },
+                        { 'serviceType': typeRegex },
+                        { registeredServiceTypes: typeRegex }
+                    ]
+                });
+            }
+        }
+
+        const query = { $and: conditions };
+        console.log(`[NearSearch] Lat: ${latitude}, Lon: ${longitude}, Rad: ${radius}, Srv: ${serviceType}, Veh: ${vehicleType}`);
+
+        let drivers = await Captain.find(query)
+            .select('name phone profileImage location vehicles rating totalTrips specializations captainTypes serviceType registeredServiceTypes status isOnline availability')
+            .limit(30);
+
+        // --- Data Integrity Repair (Self-Healing) ---
+        // For each driver found, ensure their registeredServiceTypes is in sync
+        for (let driver of drivers) {
+            const roles = driver.captainTypes || [];
+            const hasActing = roles.includes('acting_driver') || roles.includes('acting_driver_self_vehicle');
+
+            if (hasActing && driver.serviceType) {
+                // Just ensure their active category is in their registration list
+                if (!driver.registeredServiceTypes.includes(driver.serviceType)) {
+                    driver.registeredServiceTypes.push(driver.serviceType);
+                    await driver.save().catch(e => console.error("Repair error:", e));
                 }
             }
-        };
-
-        // Filter by captain type (e.g., acting_driver, rental)
-        // Map frontend serviceType (app mode) to backend captainTypes
-        let typesToFilter = captainType;
-
-        if (!typesToFilter && serviceType) {
-            if (serviceType === 'acting_driver') {
-                typesToFilter = ['acting_driver', 'acting_driver_self_vehicle'];
-            } else if (serviceType === 'rental') {
-                typesToFilter = 'rental_only';
-            }
         }
 
-        if (typesToFilter) {
-            if (Array.isArray(typesToFilter)) {
-                query.captainTypes = { $in: typesToFilter };
-            } else {
-                query.captainTypes = typesToFilter;
-            }
-        }
-
-        // Filter by vehicle type if specified
-        if (vehicleType) {
-            query.$or = [
-                { 'vehicles.type': vehicleType },
-                { 'serviceType': vehicleType }
-            ];
-        }
-
-        const drivers = await Captain.find(query)
-            .select('name phone profileImage location vehicles rating totalTrips specializations captainTypes serviceType registeredServiceTypes')
-            .limit(20);
+        console.log(`[NearSearch] Found ${drivers.length} drivers`);
 
         res.json({
             count: drivers.length,

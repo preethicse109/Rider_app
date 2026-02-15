@@ -142,7 +142,8 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       _addedVehicles.add(VehicleData());
       
       if (captain['serviceType'] != null) {
-        _serviceType = captain['serviceType'];
+        String srv = captain['serviceType'].toString();
+        _serviceType = (srv == 'Cab' || srv == 'car') ? 'Car' : srv;
       }
       
       setState(() {}); // Refresh UI
@@ -432,11 +433,8 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       }
 
       // Determine correct serviceType based on role
-      final types = List<String>.from(captain?['captainTypes'] ?? []);
+      // We use the manually selected _serviceType from Step 3 (now visible to all drivers)
       String finalServiceType = _serviceType;
-      if (types.contains('acting_driver_self_vehicle') && _addedVehicles.isNotEmpty && _addedVehicles[0].type != null) {
-         finalServiceType = _addedVehicles[0].type!;
-      }
 
       final updateData = {
         'name': _nameController.text,
@@ -533,8 +531,8 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     List<int> steps = [0, 1, 2]; // Personal (0), Contacts (1), Legal (2)
     
 
-    // Step 3: Service Type (Only for 'acting_driver')
-    if (types.contains('acting_driver')) {
+    // Step 3: Service Type (For all Acting Driver roles)
+    if (types.contains('acting_driver') || types.contains('acting_driver_self_vehicle')) {
       steps.add(3);
     }
 
@@ -592,32 +590,109 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   }
 
   Widget _stepServiceType() {
+    final List<Map<String, dynamic>> options = [
+      {'label': 'Bike', 'value': 'Bike', 'icon': Icons.two_wheeler_rounded, 'desc': 'Two-Wheeler Expert'},
+      {'label': 'Auto', 'value': 'Auto', 'icon': Icons.electric_rickshaw_rounded, 'desc': 'Rickshaw Specialist'},
+      {'label': 'Car / Cab', 'value': 'Car', 'icon': Icons.local_taxi_rounded, 'desc': 'Professional Sedan/SUV'},
+      {'label': 'Heavy', 'value': 'Truck', 'icon': Icons.local_shipping_rounded, 'desc': 'Heavy Vehicle Driver'},
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Service Details', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+        const Text('Service Category', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
-         const Text(
-          'Select the type of vehicle you will be driving as an Acting Driver.',
+        const Text(
+          'Switch between vehicle categories to appear in different rider searches.',
           style: TextStyle(color: Colors.grey, fontSize: 14),
         ),
-        const SizedBox(height: 24),
-        DropdownButtonFormField<String>(
-          value: _serviceType,
-          items: const [
-            DropdownMenuItem(value: 'Car', child: Text('Car / Cab')),
-            DropdownMenuItem(value: 'Auto', child: Text('Auto')),
-            DropdownMenuItem(value: 'Bike', child: Text('Bike')),
-          ],
-          onChanged: (val) => setState(() => _serviceType = val!),
-          decoration: InputDecoration(
-            labelText: 'Vehicle Type',
-            prefixIcon: const Icon(Icons.directions_car, color: AppColors.primary),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            filled: true,
-            fillColor: Colors.white,
+        const SizedBox(height: 32),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 16,
+            mainAxisSpacing: 16,
+            childAspectRatio: 1.1,
           ),
+          itemCount: options.length,
+          itemBuilder: (context, index) {
+            final option = options[index];
+            final bool isSelected = _serviceType == option['value'];
+
+            return GestureDetector(
+              onTap: () => setState(() => _serviceType = option['value']),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                decoration: BoxDecoration(
+                  color: isSelected ? AppColors.primary.withOpacity(0.05) : Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isSelected ? AppColors.primary : Colors.grey.shade200,
+                    width: isSelected ? 2 : 1,
+                  ),
+                  boxShadow: isSelected ? [
+                    BoxShadow(
+                      color: AppColors.primary.withOpacity(0.1),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    )
+                  ] : [],
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      option['icon'],
+                      size: 40,
+                      color: isSelected ? AppColors.primary : Colors.grey.shade400,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      option['label'],
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: isSelected ? AppColors.primary : AppColors.textPrimary,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      option['desc'],
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: Colors.grey.shade500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
+        const SizedBox(height: 32),
+        if (_serviceType.isNotEmpty)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.blue.shade50,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.info_outline, color: Colors.blue, size: 20),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'You are currently set as a ${_serviceType.toUpperCase()} specialist. Riders will find you under this category.',
+                    style: TextStyle(color: Colors.blue.shade900, fontSize: 12, fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -775,6 +850,15 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                            )
                          ],
                        ),
+                     ),
+                     IconButton(
+                       onPressed: () {
+                         setState(() {
+                           // Remove from existing vehicles list in local provider state
+                           Provider.of<CaptainProvider>(context, listen: false).captain!['vehicles'].removeAt(index);
+                         });
+                       },
+                       icon: const Icon(Icons.delete_outline, color: Colors.red),
                      ),
                      const Icon(Icons.check_circle, color: Colors.green),
                   ],

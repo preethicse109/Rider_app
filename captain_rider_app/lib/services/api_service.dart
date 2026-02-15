@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:http/http.dart' as http;
 
 class ApiService {
-  static const String baseUrl = 'http://192.168.58.248:5000/api'; // Desktop/Emulator localhost
+  static const String baseUrl = 'http://192.168.58.72:5000/api'; // Desktop/Emulator localhost
 
   // --- Auth API ---
   static Future<dynamic> login(String phone, String password) async {
@@ -173,6 +173,29 @@ class ApiService {
       return List<dynamic>.from(json.decode(response.body));
     } else {
       throw Exception('Failed to load rides');
+    }
+  }
+
+  // --- Booking API for Captain ---
+  static Future<List<dynamic>> getCaptainBookings(String captainId) async {
+    final response = await http.get(Uri.parse('$baseUrl/bookings/captain/$captainId'));
+    if (response.statusCode == 200) {
+      return List<dynamic>.from(json.decode(response.body));
+    } else {
+      throw Exception('Failed to load bookings');
+    }
+  }
+
+  static Future<dynamic> updateBookingStatus(String bookingId, String status) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/bookings/$bookingId/status'),
+      headers: {'Content-Type': 'application/json'},
+      body: json.encode({'status': status}),
+    );
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to update booking status');
     }
   }
 }

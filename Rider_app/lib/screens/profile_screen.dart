@@ -8,6 +8,8 @@ import 'package:rider_app/screens/privacy_policy_screen.dart';
 import 'package:rider_app/screens/terms_conditions_screen.dart';
 import 'package:rider_app/screens/activity_screen.dart';
 import 'package:rider_app/screens/add_place_screen.dart';
+import 'package:rider_app/screens/add_place_screen.dart';
+import 'package:rider_app/screens/my_bookings_screen.dart';
 import 'package:rider_app/services/api_service.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -106,6 +108,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               
               _buildCompactSection("PREFERENCES", [
                 _profileItem(Icons.bookmark_outline_rounded, "Saved Places", "Home, Work & More", () => Navigator.push(context, MaterialPageRoute(builder: (context) => const AddPlaceScreen()))),
+                _profileItem(Icons.calendar_month_outlined, "My Bookings", "Upcoming & Past Bookings", () => Navigator.push(context, MaterialPageRoute(builder: (context) => const MyBookingsScreen()))),
                 _profileItem(Icons.history_rounded, "Activity", "Your past trips", () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ActivityScreen()))),
               ]),
 

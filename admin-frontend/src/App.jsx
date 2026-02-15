@@ -5,6 +5,7 @@ import Dashboard from './pages/Dashboard';
 import Riders from './pages/Riders';
 import Captains from './pages/Captains';
 import Rides from './pages/Rides';
+import Bookings from './pages/Bookings';
 
 function App() {
   return (
@@ -14,6 +15,7 @@ function App() {
         <main className="main-content">
           <Routes>
             <Route path="/" element={<Dashboard />} />
+            <Route path="/bookings" element={<Bookings />} />
             <Route path="/riders" element={<Riders />} />
             <Route path="/captains" element={<Captains />} />
             <Route path="/rides" element={<Rides />} />

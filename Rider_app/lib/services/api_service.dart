@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class ApiService {
-  static const String baseUrl = 'http://192.168.58.248:5000/api'; // Desktop/Emulator localhost
+  static const String baseUrl = 'http://192.168.58.72:5000/api'; // Desktop/Emulator localhost
 
   // For Android Emulator, use 'http://10.0.2.2:5000/api'
   // static const String baseUrl = 'http://10.0.2.2:5000/api';
@@ -133,7 +133,7 @@ class ApiService {
   static Future<dynamic> getNearbyCaptains({
     required double latitude,
     required double longitude,
-    double radius = 5000,
+    double radius = 10000,
     String? vehicleType,
     String? serviceType,
   }) async {
@@ -150,6 +150,29 @@ class ApiService {
       return json.decode(response.body);
     } else {
       throw Exception('Failed to load nearby captains');
+    }
+  }
+
+  // --- Booking API ---
+  static Future<dynamic> createBooking(Map<String, dynamic> bookingData) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/bookings'),
+      headers: {'Content-Type': 'application/json'},
+      body: json.encode(bookingData),
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to create booking: ${response.body}');
+    }
+  }
+
+  static Future<List<dynamic>> getRiderBookings(String riderId) async {
+    final response = await http.get(Uri.parse('$baseUrl/bookings/rider/$riderId'));
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to load bookings');
     }
   }
 }

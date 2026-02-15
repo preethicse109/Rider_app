@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'home_screen.dart';
+import 'nearby_drivers_screen.dart';
+import 'nearby_rental_vehicles_screen.dart';
 import '../services/api_service.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -44,12 +46,14 @@ class _ServicesScreenState extends State<ServicesScreen> {
       final driverRes = await ApiService.getNearbyCaptains(
         latitude: position.latitude,
         longitude: position.longitude,
+        radius: 10000,
         serviceType: 'acting_driver',
       );
       
       final rentalRes = await ApiService.getNearbyCaptains(
         latitude: position.latitude,
         longitude: position.longitude,
+        radius: 10000,
         serviceType: 'rental',
       );
 
@@ -468,13 +472,14 @@ class _ServicesScreenState extends State<ServicesScreen> {
                 ? [
                     _buildVehicleGridOption(context, Icons.two_wheeler_rounded, 'Bike Driver', '₹150/hr', 'Bike', serviceType),
                     _buildVehicleGridOption(context, Icons.electric_rickshaw_rounded, 'Auto Driver', '₹200/hr', 'Auto', serviceType),
-                    _buildVehicleGridOption(context, Icons.local_taxi_rounded, 'Car Driver', '₹300/hr', 'Cab', serviceType),
+                    _buildVehicleGridOption(context, Icons.local_taxi_rounded, 'Car Driver', '₹300/hr', 'Car', serviceType),
                     _buildVehicleGridOption(context, Icons.local_shipping_rounded, 'Heavy Driver', '₹500/hr', 'Truck', serviceType),
                   ]
                 : [
                     _buildVehicleGridOption(context, Icons.motorcycle_rounded, 'Bike Rental', '₹400/day', 'Bike', serviceType),
-                    _buildVehicleGridOption(context, Icons.directions_car_rounded, 'Car Rental', '₹1500/day', 'Cab', serviceType),
+                    _buildVehicleGridOption(context, Icons.directions_car_rounded, 'Car Rental', '₹1500/day', 'Car', serviceType),
                     _buildVehicleGridOption(context, Icons.local_taxi_rounded, 'Luxury Cab', '₹2500/day', 'Cab', serviceType),
+                    _buildVehicleGridOption(context, Icons.local_shipping_rounded, 'Truck Rental', '₹5000/day', 'Truck', serviceType),
                     _buildVehicleGridOption(context, Icons.commute_rounded, 'Intercity', '₹18/km', 'Intercity', serviceType),
                   ],
             ),
@@ -501,15 +506,26 @@ class _ServicesScreenState extends State<ServicesScreen> {
     return GestureDetector(
       onTap: () {
         Navigator.pop(context); // Close bottom sheet
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => HomeScreen(
-              serviceType: serviceType,
-              vehicleType: vehicleType,
+        if (serviceType == 'acting_driver') {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => NearbyDriversScreen(
+                vehicleType: vehicleType,
+              ),
             ),
-          ),
-        );
+          );
+        } else {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => NearbyRentalVehiclesScreen(
+                serviceType: serviceType,
+                vehicleType: vehicleType,
+              ),
+            ),
+          );
+        }
       },
       child: Container(
         decoration: BoxDecoration(

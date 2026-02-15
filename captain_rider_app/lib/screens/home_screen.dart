@@ -333,8 +333,14 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
 
-        // Verification Overlay
-        if (captain != null && captain['status'] != 'active') _buildVerificationOverlay(captain),
+        // Verification Warning (Non-blocking card at top)
+        if (captain != null && captain['status'] != 'active') 
+          Positioned(
+            top: 150,
+            left: 20,
+            right: 20,
+            child: _buildVerificationWarning(captain),
+          ),
       ],
     );
   }
@@ -445,7 +451,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // If they have rental role (even if pure rental), show tabs so they can access Map + Rentals
     // "show my vehicle in separate page that has named as rent next to map"
     if (hasRentalRole) {
-      return Container(
+      return Container(    b   
         decoration: BoxDecoration(
           color: Colors.white,
           boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))],
@@ -453,10 +459,10 @@ class _HomeScreenState extends State<HomeScreen> {
         child: BottomNavigationBar(
           currentIndex: _selectedIndex,
           onTap: (index) => setState(() => _selectedIndex = index),
-          selectedItemColor: AppColors.primary,
+          selectedItemColor: AppColors.primary,   
           unselectedItemColor: Colors.grey,
           backgroundColor: Colors.white,
-          elevation: 0,
+          elevation: 0,     
           type: BottomNavigationBarType.fixed,
           items: [
             const BottomNavigationBarItem(icon: Icon(Icons.map), label: 'Map'),
@@ -470,51 +476,57 @@ class _HomeScreenState extends State<HomeScreen> {
     return null; // No tabs for pure acting drivers (just Map)
   }
 
-  Widget _buildVerificationOverlay(Map<String, dynamic> captain) {
+  Widget _buildVerificationWarning(Map<String, dynamic> captain) {
     final String status = captain['status']?.toString().toLowerCase() ?? 'pending';
     bool isRejected = status == 'rejected';
-    
-    debugPrint("Overlay showing for status: $status");
     
     final bool isDriver = _hasRole(captain, ['acting_driver', 'acting_driver_self_vehicle']);
     final bool isProfileIncomplete = isDriver && (captain['licenseNumber'] == null || captain['licenseNumber'].toString().isEmpty);
 
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 40),
-      child: Center(
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 20, offset: const Offset(0, 10)),
+          ],
+        ),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: isRejected ? AppColors.error.withOpacity(0.1) : AppColors.primary.withOpacity(0.1),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                isRejected ? Icons.error_outline : Icons.pending_actions_rounded,
-                size: 80,
-                color: isRejected ? AppColors.error : AppColors.primary,
-              ),
-            ),
-            const SizedBox(height: 32),
-            Text(
-              isRejected ? 'Account Rejected' : (isProfileIncomplete ? 'Registration Incomplete' : 'Verification Pending'),
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-              textAlign: TextAlign.center,
+            Row(
+              children: [
+                Icon(
+                  isRejected ? Icons.error_outline : Icons.pending_actions_rounded,
+                  color: isRejected ? AppColors.error : AppColors.primary,
+                  size: 32,
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isRejected ? 'Account Rejected' : (isProfileIncomplete ? 'Registration Incomplete' : 'Verification Under Review'),
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                      Text(
+                        isRejected ? 'Check details' : 'You can still sync location',
+                        style: const TextStyle(fontSize: 12, color: Colors.grey),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => _refreshCaptainStatus(),
+                  icon: const Icon(Icons.refresh, color: AppColors.primary),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
-            Text(
-              isRejected 
-                ? 'Your registration was rejected. Please contact support to understand the reason or re-upload documents.'
-                : (isProfileIncomplete 
-                    ? 'Please complete your profile registration to start receiving ride requests.' 
-                    : 'Our team is currently reviewing your documents. This process usually takes 24-48 hours. We\'ll notify you once approved.'),
-              style: const TextStyle(fontSize: 16, color: AppColors.textSecondary),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 48),
             ElevatedButton(
               onPressed: () {
                 if (isProfileIncomplete) {
@@ -524,23 +536,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 }
               },
               style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
                 backgroundColor: AppColors.primary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                minimumSize: const Size(double.infinity, 45),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                   Icon(isProfileIncomplete ? Icons.edit_note : Icons.refresh, color: Colors.white),
-                   const SizedBox(width: 8),
-                   Text(isProfileIncomplete ? 'Complete Registration' : 'Check Status', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            TextButton(
-              onPressed: () => Provider.of<CaptainProvider>(context, listen: false).logout().then((_) => Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const LoginScreen()))),
-              child: const Text('Log Out', style: TextStyle(color: AppColors.error)),
+              child: Text(isProfileIncomplete ? 'Complete Registration' : 'Refresh Status', style: const TextStyle(color: Colors.white)),
             ),
           ],
         ),

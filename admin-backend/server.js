@@ -29,12 +29,14 @@ app.get('/', (req, res) => {
 const riderRoutes = require('./routes/riders');
 const captainRoutes = require('./routes/captains');
 const rideRoutes = require('./routes/rides');
+const bookingRoutes = require('./routes/bookings');
 const authRoutes = require('./routes/auth');
 
 // Use Routes
 app.use('/api/riders', riderRoutes);
 app.use('/api/captains', captainRoutes);
 app.use('/api/rides', rideRoutes);
+app.use('/api/bookings', bookingRoutes);
 app.use('/api/auth', authRoutes);
 
 // Database Connection

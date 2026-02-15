@@ -11,7 +11,9 @@ import 'earnings_screen.dart';
 import 'ride_history_screen.dart';
 import 'qr_code_screen.dart';
 import 'package:intl/intl.dart';
+import 'package:intl/intl.dart';
 import 'dart:convert';
+import 'captain_bookings_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -252,6 +254,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
                     child: Column(
                       children: [
+                        _buildOptionTile(Icons.list_alt_rounded, 'Booking Requests', 'View new booking requests', () {
+                           Navigator.push(context, MaterialPageRoute(builder: (context) => const CaptainBookingsScreen()));
+                        }),
                         _buildOptionTile(Icons.qr_code_2, 'My Payment QR', 'Scan to receive payment', () {
                            Navigator.push(context, MaterialPageRoute(builder: (context) => const QRCodeScreen()));
                         }),
@@ -458,56 +463,117 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final bool isRegistered = registered.contains(type);
     final bool isActive = captain['serviceType'] == type;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: isActive ? AppColors.primary.withOpacity(0.08) : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isActive ? AppColors.primary.withOpacity(0.4) : Colors.grey.shade200,
+          width: isActive ? 2 : 1,
+        ),
+        boxShadow: isActive ? [
+          BoxShadow(
+            color: AppColors.primary.withOpacity(0.1),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          )
+        ] : [],
+      ),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
-            child: Icon(icon, color: AppColors.primary, size: 24),
+            decoration: BoxDecoration(
+              color: isActive ? AppColors.primary.withOpacity(0.15) : Colors.grey.shade100,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              icon, 
+              color: isActive ? AppColors.primary : (isRegistered ? Colors.grey.shade600 : Colors.grey.shade400), 
+              size: 26,
+            ),
           ),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(type, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                 Text(
-                  isActive ? 'Currently Active' : (isRegistered ? 'Registered' : 'Not Registered'),
+                  type, 
                   style: TextStyle(
-                    color: isActive ? Colors.green : (isRegistered ? AppColors.textSecondary : Colors.orange),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500
+                    fontWeight: FontWeight.bold, 
+                    fontSize: 16, 
+                    color: isActive ? AppColors.primary : AppColors.textPrimary,
                   ),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    if (isActive)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.green.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text(
+                          'ACTIVE NOW',
+                          style: TextStyle(
+                            color: Colors.green,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      )
+                    else if (isRegistered)
+                      const Text(
+                        'Tap to activate',
+                        style: TextStyle(
+                          color: Colors.blue,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      )
+                    else
+                      const Text(
+                        'Not registered',
+                        style: TextStyle(
+                          color: Colors.orange,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ),
           ),
-          if (isActive)
-            const Icon(Icons.check_circle, color: Colors.green)
-          else if (isRegistered)
-            ElevatedButton(
-              onPressed: () => _handleServiceSwitch(provider, type),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                minimumSize: const Size(80, 36),
+          const SizedBox(width: 12),
+          if (isRegistered)
+            Transform.scale(
+              scale: 0.9,
+              child: Switch(
+                value: isActive,
+                onChanged: isActive ? null : (value) {
+                  if (value) {
+                    _handleServiceSwitch(provider, type);
+                  }
+                },
+                activeColor: Colors.white,
+                activeTrackColor: AppColors.primary,
+                inactiveThumbColor: Colors.white,
+                inactiveTrackColor: Colors.grey.shade300,
               ),
-              child: const Text('Switch'),
             )
           else
-            OutlinedButton.icon( // Changed to icon button for "Add" feel
+            IconButton(
               onPressed: () => _handleServiceRegistration(provider, type),
-              icon: const Icon(Icons.add, size: 16),
-              label: const Text('Add'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.primary,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                minimumSize: const Size(80, 36),
-                side: const BorderSide(color: AppColors.primary),
-              ),
+              icon: const Icon(Icons.add_circle_outline),
+              color: AppColors.primary,
+              iconSize: 28,
+              tooltip: 'Add $type',
             ),
         ],
       ),
@@ -570,7 +636,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       final updatedList = registeredSet.toList();
 
-      final updatedData = await ApiService.updateCaptainStatus(provider.captain!['_id'], {'registeredServiceTypes': updatedList});
+      final updatedData = await ApiService.updateCaptainStatus(provider.captain!['_id'], {
+        'registeredServiceTypes': updatedList,
+        'serviceType': type // Automatically switch to the newly registered category
+      });
       await provider.updateCaptainData(updatedData);
       
       if (mounted) {

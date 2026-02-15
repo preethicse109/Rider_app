@@ -7,7 +7,8 @@ import {
     MapPin,
     ShieldCheck,
     Settings,
-    LogOut
+    LogOut,
+    CalendarCheck
 } from 'lucide-react';
 
 const Sidebar = () => {
@@ -19,6 +20,11 @@ const Sidebar = () => {
                 <NavLink to="/" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                     <LayoutDashboard />
                     <span>Dashboard</span>
+                </NavLink>
+
+                <NavLink to="/bookings" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+                    <CalendarCheck />
+                    <span>Bookings</span>
                 </NavLink>
 
                 <NavLink to="/riders" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
