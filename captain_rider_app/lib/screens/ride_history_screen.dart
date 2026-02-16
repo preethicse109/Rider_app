@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../utils/app_colors.dart';
 import '../providers/captain_provider.dart';
 import '../services/api_service.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class RideHistoryScreen extends StatefulWidget {
   const RideHistoryScreen({super.key});
@@ -16,6 +17,22 @@ class RideHistoryScreen extends StatefulWidget {
 class _RideHistoryScreenState extends State<RideHistoryScreen> {
   bool _isLoading = true;
   List<dynamic> _rides = [];
+
+  Future<void> _makePhoneCall(String phoneNumber) async {
+    final Uri launchUri = Uri(
+      scheme: 'tel',
+      path: phoneNumber,
+    );
+    if (await canLaunchUrl(launchUri)) {
+      await launchUrl(launchUri);
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Could not launch dialer for $phoneNumber"))
+        );
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -151,6 +168,13 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
                        ),
                        const SizedBox(width: 8),
                        Text(ride['rider']?['name'] ?? 'Unknown', style: const TextStyle(fontWeight: FontWeight.bold)),
+                       if (ride['rider']?['phone'] != null)
+                         IconButton(
+                           onPressed: () => _makePhoneCall(ride['rider']['phone']),
+                           icon: const Icon(Icons.call, size: 16, color: Colors.green),
+                           padding: EdgeInsets.zero,
+                           constraints: const BoxConstraints(),
+                         ),
                     ],
                   )
                 ],

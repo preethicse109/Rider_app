@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../services/api_service.dart';
 import '../providers/captain_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class CaptainBookingsScreen extends StatefulWidget {
   const CaptainBookingsScreen({super.key});
@@ -15,6 +16,22 @@ class _CaptainBookingsScreenState extends State<CaptainBookingsScreen> {
   List<dynamic> _bookings = [];
   bool _isLoading = true;
   String? _error;
+
+  Future<void> _makePhoneCall(String phoneNumber) async {
+    final Uri launchUri = Uri(
+      scheme: 'tel',
+      path: phoneNumber,
+    );
+    if (await canLaunchUrl(launchUri)) {
+      await launchUrl(launchUri);
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Could not launch dialer for $phoneNumber"))
+        );
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -99,10 +116,13 @@ class _CaptainBookingsScreenState extends State<CaptainBookingsScreen> {
           ? Center(child: Text(_error!, style: const TextStyle(color: Colors.red)))
           : _bookings.isEmpty
             ? const Center(child: Text("No booking requests yet", style: TextStyle(color: Colors.grey, fontSize: 16, fontWeight: FontWeight.bold)))
-            : ListView.builder(
-                padding: const EdgeInsets.all(16),
-                itemCount: _bookings.length,
-                itemBuilder: (context, index) {
+            : RefreshIndicator(
+                onRefresh: _fetchBookings,
+                color: Colors.black,
+                child: ListView.builder(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: _bookings.length,
+                    itemBuilder: (context, index) {
                   final booking = _bookings[index];
                   final rider = booking['rider'];
                   final date = DateTime.tryParse(booking['scheduledDate'] ?? '') ?? DateTime.now();
@@ -172,13 +192,22 @@ class _CaptainBookingsScreenState extends State<CaptainBookingsScreen> {
                                     rider?['name'] ?? 'Unknown User',
                                     style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
                                   ),
-                                  Text(
+                                   Text(
                                     rider?['phone'] ?? '',
                                     style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
                                   ),
                                 ],
                               ),
                             ),
+                            if (rider?['phone'] != null)
+                              IconButton(
+                                onPressed: () => _makePhoneCall(rider['phone']),
+                                icon: const Icon(Icons.call, color: Colors.green, size: 20),
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.green.withOpacity(0.05),
+                                  padding: const EdgeInsets.all(8),
+                                ),
+                              ),
                           ],
                         ),
                         const SizedBox(height: 16),
@@ -245,6 +274,7 @@ class _CaptainBookingsScreenState extends State<CaptainBookingsScreen> {
                   );
                 },
               ),
+            ),
     );
   }
 

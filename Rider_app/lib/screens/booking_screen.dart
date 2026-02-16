@@ -110,6 +110,18 @@ class _BookingScreenState extends State<BookingScreen> {
         return;
       }
 
+      // Calculate fare for booking
+      int fare = 0;
+      final fares = widget.driverDetails?['serviceFares'] as List? ?? [];
+      final String searchType = (widget.vehicleType == 'Cab') ? 'Car' : widget.vehicleType;
+      final fareData = fares.firstWhere(
+        (f) => f['serviceType'].toString().toLowerCase() == searchType.toLowerCase(),
+        orElse: () => null,
+      );
+      if (fareData != null) {
+        fare = int.tryParse(fareData['fare'].toString()) ?? 0;
+      }
+
       final bookingData = {
         'rider': riderId,
         'captain': widget.driverDetails?['_id'],
@@ -127,6 +139,7 @@ class _BookingScreenState extends State<BookingScreen> {
         },
         'scheduledDate': _selectedDate!.toIso8601String(),
         'scheduledTime': _selectedTime!.format(context),
+        'fare': fare,
         'vehicleDetails': widget.vehicleDetails ?? {},
         'status': 'pending',
         'durationDays': _selectedDays,
@@ -138,7 +151,9 @@ class _BookingScreenState extends State<BookingScreen> {
         builder: (ctx) => const Center(child: CircularProgressIndicator(color: Colors.black)),
       );
 
-      await ApiService.createBooking(bookingData);
+      print("Sending Booking Data: $bookingData");
+      final response = await ApiService.createBooking(bookingData);
+      print("Booking Success Response: $response");
 
       if (!mounted) return;
       Navigator.pop(context); // Dismiss loading
@@ -163,9 +178,17 @@ class _BookingScreenState extends State<BookingScreen> {
       );
 
     } catch (e) {
+      print("Booking Error: $e");
       if (mounted) {
         Navigator.pop(context); // Dismiss loading if showing
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Booking failed: $e")));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text("Booking failed: $e"),
+          backgroundColor: Colors.red.shade800,
+          duration: const Duration(seconds: 4),
+          action: SnackBarAction(label: "Details", textColor: Colors.white, onPressed: () {
+            showDialog(context: context, builder: (ctx) => AlertDialog(title: const Text("Error Details"), content: SingleChildScrollView(child: Text(e.toString()))));
+          }),
+        ));
       }
     }
   }

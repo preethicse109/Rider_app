@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Search, MoreVertical, ShieldAlert } from 'lucide-react';
+import { Search, MoreVertical, ShieldAlert, Trash2 } from 'lucide-react';
 
 const Riders = () => {
     const [riders, setRiders] = useState([]);
@@ -24,6 +24,17 @@ const Riders = () => {
                 { _id: '3', name: 'Mike Ross', email: 'mike@example.com', phone: '+1122334455', status: 'suspended', rating: 3.2 },
             ]);
             setLoading(false);
+        }
+    };
+
+    const handleDelete = async (id) => {
+        if (!window.confirm("Are you sure you want to delete this rider?")) return;
+        try {
+            await axios.delete(`http://localhost:5000/api/riders/${id}`);
+            fetchRiders();
+        } catch (err) {
+            console.error('Error deleting rider:', err);
+            alert("Error deleting rider");
         }
     };
 
@@ -79,6 +90,7 @@ const Riders = () => {
                                 <td>
                                     <div style={{ display: 'flex', gap: '0.5rem' }}>
                                         <button className="btn" style={{ background: 'transparent', padding: '0.25rem' }}><ShieldAlert size={18} color="var(--danger)" /></button>
+                                        <button onClick={() => handleDelete(rider._id)} className="btn" style={{ background: 'transparent', padding: '0.25rem' }}><Trash2 size={18} color="var(--danger)" /></button>
                                         <button className="btn" style={{ background: 'transparent', padding: '0.25rem' }}><MoreVertical size={18} /></button>
                                     </div>
                                 </td>

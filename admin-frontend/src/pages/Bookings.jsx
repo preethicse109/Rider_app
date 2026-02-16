@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Search, MapPin, Calendar, Clock, CreditCard, User, Car } from 'lucide-react';
+import { Search, MapPin, Calendar, Clock, CreditCard, User, Car, Trash2 } from 'lucide-react';
 
 const Bookings = () => {
     const [bookings, setBookings] = useState([]);
@@ -34,6 +34,17 @@ const Bookings = () => {
                 }
             ]);
             setLoading(false);
+        }
+    };
+
+    const handleDelete = async (id) => {
+        if (!window.confirm("Are you sure you want to delete this booking?")) return;
+        try {
+            await axios.delete(`http://localhost:5000/api/bookings/${id}`);
+            fetchBookings();
+        } catch (err) {
+            console.error('Error deleting booking:', err);
+            alert("Error deleting booking");
         }
     };
 
@@ -89,6 +100,7 @@ const Bookings = () => {
                             <th style={{ padding: '1rem', textAlign: 'left', color: 'var(--text-muted)' }}>SCHEDULE</th>
                             <th style={{ padding: '1rem', textAlign: 'left', color: 'var(--text-muted)' }}>STATUS</th>
                             <th style={{ padding: '1rem', textAlign: 'right', color: 'var(--text-muted)' }}>AMOUNT</th>
+                            <th style={{ padding: '1rem', textAlign: 'center', color: 'var(--text-muted)' }}>ACTIONS</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -199,6 +211,25 @@ const Bookings = () => {
                                                 PAID
                                             </div>
                                         )}
+                                    </td>
+                                    <td style={{ padding: '1rem', textAlign: 'center' }}>
+                                        <button
+                                            onClick={() => handleDelete(booking._id)}
+                                            style={{
+                                                background: 'transparent',
+                                                border: 'none',
+                                                color: 'var(--danger)',
+                                                cursor: 'pointer',
+                                                padding: '0.5rem',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                margin: '0 auto'
+                                            }}
+                                            title="Delete Booking"
+                                        >
+                                            <Trash2 size={18} />
+                                        </button>
                                     </td>
                                 </tr>
                             ))

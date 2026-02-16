@@ -14,7 +14,7 @@ const bookingSchema = new mongoose.Schema({
     serviceType: {
         type: String,
         required: true,
-        enum: ['acting_driver', 'rental', 'normal', 'shared', 'temp'] // Add others as needed
+        enum: ['acting_driver', 'rental', 'normal', 'shared', 'temp', 'intercity'] // Add others as needed
     },
     vehicleType: {
         type: String,
@@ -60,8 +60,7 @@ const bookingSchema = new mongoose.Schema({
         default: 'pending'
     },
     vehicleDetails: {
-        type: Map,
-        of: String, // Store simple key-value pairs for specific vehicle details if selected from rental
+        type: mongoose.Schema.Types.Mixed,
         default: {}
     },
     createdAt: {

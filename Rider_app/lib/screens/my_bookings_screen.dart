@@ -79,10 +79,13 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
           ? Center(child: Text(_error!, style: const TextStyle(color: Colors.red)))
           : _bookings.isEmpty
             ? const Center(child: Text("No bookings yet", style: TextStyle(color: Colors.grey, fontSize: 16, fontWeight: FontWeight.bold)))
-            : ListView.builder(
-                padding: const EdgeInsets.all(16),
-                itemCount: _bookings.length,
-                itemBuilder: (context, index) {
+            : RefreshIndicator(
+                onRefresh: _fetchBookings,
+                color: Colors.black,
+                child: ListView.builder(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: _bookings.length,
+                    itemBuilder: (context, index) {
                   final booking = _bookings[index];
                   final captain = booking['captain'];
                   final date = DateTime.tryParse(booking['scheduledDate'] ?? '') ?? DateTime.now();
@@ -160,12 +163,64 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                         _buildRow(Icons.my_location_rounded, booking['pickupLocation']?['address'] ?? 'Unknown Pickup'),
                         const SizedBox(height: 8),
                         _buildRow(Icons.location_on_rounded, booking['dropoffLocation']?['address'] ?? 'Unknown Dropoff'),
+                        if (booking['status'] != 'cancelled' && booking['status'] != 'rejected' && booking['status'] != 'completed') ...[
+                          const SizedBox(height: 16),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton(
+                              onPressed: () => _cancelBooking(booking['_id']),
+                              style: OutlinedButton.styleFrom(
+                                side: const BorderSide(color: Colors.red),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              ),
+                              child: const Text(
+                                'CANCEL BOOKING',
+                                style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 12),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   );
                 },
               ),
+            ),
     );
+  }
+
+  Future<void> _cancelBooking(String bookingId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel Booking?'),
+        content: const Text('Are you sure you want to cancel this booking?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('NO')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true), 
+            child: const Text('YES, CANCEL', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      setState(() => _isLoading = true);
+      try {
+        await ApiService.updateBookingStatus(bookingId, 'cancelled');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Booking cancelled successfully')),
+        );
+        _fetchBookings();
+      } catch (e) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 
   Widget _buildRow(IconData icon, String text) {

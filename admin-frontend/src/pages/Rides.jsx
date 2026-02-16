@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Search, MapPin, Calendar, Clock, CreditCard } from 'lucide-react';
+import { Search, MapPin, Calendar, Clock, CreditCard, Trash2 } from 'lucide-react';
 
 const Rides = () => {
     const [rides, setRides] = useState([]);
@@ -140,17 +140,17 @@ const Rides = () => {
                                             onClick={() => deleteRide(ride._id)}
                                             style={{
                                                 background: 'transparent',
-                                                border: '1px solid var(--danger)',
+                                                border: 'none',
                                                 color: 'var(--danger)',
-                                                padding: '0.4rem 0.8rem',
-                                                borderRadius: '0.4rem',
                                                 cursor: 'pointer',
-                                                fontSize: '0.8rem'
+                                                padding: '0.4rem',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center'
                                             }}
-                                            onMouseOver={(e) => { e.target.style.background = 'var(--danger)'; e.target.style.color = 'white'; }}
-                                            onMouseOut={(e) => { e.target.style.background = 'transparent'; e.target.style.color = 'var(--danger)'; }}
+                                            title="Delete Ride"
                                         >
-                                            Delete
+                                            <Trash2 size={18} />
                                         </button>
                                     </td>
                                 </tr>

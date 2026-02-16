@@ -46,6 +46,22 @@ exports.updateCaptain = async (req, res) => {
             delete updateData.password;
         }
 
+        // --- Prevent overwriting with placeholders from mobile app ---
+        const stripPlaceholders = (obj) => {
+            if (Array.isArray(obj)) {
+                obj.forEach(item => stripPlaceholders(item));
+            } else if (obj && typeof obj === 'object') {
+                Object.keys(obj).forEach(key => {
+                    if (obj[key] === '[IMAGE]') {
+                        delete obj[key];
+                    } else {
+                        stripPlaceholders(obj[key]);
+                    }
+                });
+            }
+        };
+        stripPlaceholders(updateData);
+
         // Automatically sync availability when isOnline is toggled
         if (updateData.isOnline !== undefined) {
             updateData.availability = updateData.isOnline ? 'available' : 'offline';
@@ -106,6 +122,19 @@ exports.updateCaptain = async (req, res) => {
             if (!updateData.idProofImage && !captain.idProofImage) {
                 return res.status(400).json({ message: 'ID Proof is required.' });
             }
+        }
+
+        // --- Sync activeRentalTypes ---
+        if (updateData.vehicles) {
+            const activeTypes = new Set();
+            updateData.vehicles.forEach(v => {
+                if (v.status === 'available') {
+                    let type = v.type;
+                    if (type === 'Cab') type = 'Car';
+                    activeTypes.add(type);
+                }
+            });
+            updateData.activeRentalTypes = Array.from(activeTypes);
         }
 
         const updatedCaptain = await Captain.findByIdAndUpdate(
@@ -218,14 +247,20 @@ exports.getNearbyDrivers = async (req, res) => {
                     }
                 }
             },
-            { status: { $in: ['active', 'pending'] } },
-            {
+            { status: { $in: ['active', 'pending'] } }
+        ];
+
+        // --- Availability Filter ---
+        // For acting drivers, they MUST be online/available.
+        // For rentals, we only care if they have an 'available' vehicle (checked later).
+        if (serviceType === 'acting_driver') {
+            conditions.push({
                 $or: [
                     { availability: 'available' },
                     { isOnline: true }
                 ]
-            }
-        ];
+            });
+        }
 
         if (serviceType) {
             if (serviceType === 'acting_driver') {

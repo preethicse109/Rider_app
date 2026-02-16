@@ -3,6 +3,7 @@ const Booking = require('../models/Booking');
 // Create a new booking
 exports.createBooking = async (req, res) => {
     try {
+        console.log("Incoming Booking Data:", req.body);
         const {
             rider,
             captain,
@@ -35,12 +36,19 @@ exports.createBooking = async (req, res) => {
             vehicleDetails
         });
 
+        console.log("Saving new booking...");
         const savedBooking = await newBooking.save();
+        console.log("Booking saved successfully:", savedBooking._id);
         res.status(201).json(savedBooking);
 
     } catch (error) {
-        console.error("Error creating booking:", error);
-        res.status(500).json({ message: 'Server error creating booking', error: error.message });
+        console.error("DETAILED Error creating booking:", error);
+        res.status(500).json({
+            message: 'Server error creating booking',
+            error: error.message,
+            stack: error.stack,
+            fullError: error
+        });
     }
 };
 
@@ -109,5 +117,20 @@ exports.updateBookingStatus = async (req, res) => {
     } catch (error) {
         console.error("Error updating booking status:", error);
         res.status(500).json({ message: 'Server error updating booking status', error: error.message });
+    }
+};// Delete Booking
+exports.deleteBooking = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const deletedBooking = await Booking.findByIdAndDelete(id);
+
+        if (!deletedBooking) {
+            return res.status(404).json({ message: 'Booking not found' });
+        }
+
+        res.status(200).json({ message: 'Booking deleted successfully' });
+    } catch (error) {
+        console.error("Error deleting booking:", error);
+        res.status(500).json({ message: 'Server error deleting booking', error: error.message });
     }
 };

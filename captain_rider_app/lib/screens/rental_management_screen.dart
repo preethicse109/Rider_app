@@ -215,8 +215,49 @@ class _RentalManagementScreenState extends State<RentalManagementScreen> {
                         title: const Text('Available for Rent', style: TextStyle(fontWeight: FontWeight.w600)),
                         value: isAvailable,
                         activeColor: AppColors.primary,
-                        onChanged: (val) {
-                          // TODO: Implement API update for vehicle status
+                        onChanged: (val) async {
+                          try {
+                            showDialog(
+                              context: context,
+                              barrierDismissible: false,
+                              builder: (context) => const Center(child: CircularProgressIndicator()),
+                            );
+
+                            // 1. Fetch FRESH data from server to avoid overwriting images with [IMAGE] placeholders
+                            final freshData = await ApiService.getCaptainProfile(provider.captain!['_id']);
+                            final List<dynamic> vehicles = List.from(freshData['vehicles'] ?? []);
+                            
+                            // 2. Find vehicle by plate number
+                            final vIndex = vehicles.indexWhere((v) => v['plateNumber'] == vehicle['plateNumber']);
+                            
+                            if (vIndex != -1) {
+                              vehicles[vIndex]['status'] = val ? 'available' : 'unavailable';
+                              
+                              // 3. Update on server
+                              final updatedCaptain = await ApiService.updateCaptainStatus(
+                                provider.captain!['_id'], 
+                                {'vehicles': vehicles},
+                              );
+                              
+                              Navigator.pop(context); // Close loading
+                              await provider.updateCaptainData(updatedCaptain);
+                              
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(val ? 'Vehicle is now active for rent' : 'Vehicle is now unavailable'),
+                                  backgroundColor: val ? Colors.green : Colors.orange,
+                                ),
+                              );
+                            } else {
+                              Navigator.pop(context);
+                              throw Exception("Vehicle not found in your fleet.");
+                            }
+                          } catch (e) {
+                            if (Navigator.canPop(context)) Navigator.pop(context); // Close loading if open
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Error updating status: $e')),
+                            );
+                          }
                         },
                       ),
                     ),

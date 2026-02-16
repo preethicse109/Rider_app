@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Search, MoreVertical, CheckCircle2, XCircle, Eye, ShieldCheck, Landmark, FileText, User } from 'lucide-react';
+import { Search, MoreVertical, CheckCircle2, XCircle, Eye, ShieldCheck, Landmark, FileText, User, Trash2 } from 'lucide-react';
 
 const Captains = () => {
     const [captains, setCaptains] = useState([]);
@@ -47,6 +47,20 @@ const Captains = () => {
             }
         } catch (err) {
             console.error('Error recharging:', err);
+        }
+    };
+
+    const handleDelete = async (id) => {
+        if (!window.confirm("Are you sure you want to delete this captain?")) return;
+        try {
+            await axios.delete(`http://localhost:5000/api/captains/${id}`);
+            fetchCaptains();
+            if (selectedCaptain && selectedCaptain._id === id) {
+                setSelectedCaptain(null);
+            }
+        } catch (err) {
+            console.error('Error deleting captain:', err);
+            alert("Error deleting captain");
         }
     };
 
@@ -110,6 +124,7 @@ const Captains = () => {
                                             <button onClick={(e) => { e.stopPropagation(); handleUpdateStatus(captain._id, 'active'); }} className="btn" style={{ background: 'transparent', padding: '0.25rem' }} title="Approve"><CheckCircle2 size={18} color="var(--success)" /></button>
                                             <button onClick={(e) => { e.stopPropagation(); handleUpdateStatus(captain._id, 'rejected'); }} className="btn" style={{ background: 'transparent', padding: '0.25rem' }} title="Reject"><XCircle size={18} color="var(--danger)" /></button>
                                             <button onClick={(e) => { e.stopPropagation(); setSelectedCaptain(captain); }} className="btn" style={{ background: 'var(--accent)', padding: '0.4rem', borderRadius: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="View Details"><Eye size={18} color="white" /></button>
+                                            <button onClick={(e) => { e.stopPropagation(); handleDelete(captain._id); }} className="btn" style={{ background: 'transparent', padding: '0.25rem' }} title="Delete"><Trash2 size={18} color="var(--danger)" /></button>
                                         </div>
                                     </td>
                                 </tr>

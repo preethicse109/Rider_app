@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class ApiService {
-  static const String baseUrl = 'http://192.168.58.248:5000/api'; // Desktop/Emulator localhost
+  static const String baseUrl = 'http://192.168.58.72:5000/api'; // Desktop/Emulator localhost
 
   // For Android Emulator, use 'http://10.0.2.2:5000/api'
   // static const String baseUrl = 'http://10.0.2.2:5000/api';
@@ -85,7 +85,11 @@ class ApiService {
       headers: {'Content-Type': 'application/json'},
       body: json.encode(rideData),
     );
-    return json.decode(response.body);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+       return json.decode(response.body);
+    } else {
+       throw Exception('Failed to request ride: ${response.body}');
+    }
   }
 
   static Future<Map<String, dynamic>> getRide(String rideId) async {
@@ -173,6 +177,19 @@ class ApiService {
       return json.decode(response.body);
     } else {
       throw Exception('Failed to load bookings');
+    }
+  }
+
+  static Future<dynamic> updateBookingStatus(String bookingId, String status) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/bookings/$bookingId/status'),
+      headers: {'Content-Type': 'application/json'},
+      body: json.encode({'status': status}),
+    );
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to update booking status');
     }
   }
 

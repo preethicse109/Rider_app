@@ -60,7 +60,7 @@ const captainSchema = new mongoose.Schema({
         permitImage: { type: String },
         fitnessImage: { type: String },
         vehicleFrontImage: { type: String },
-        status: { type: String, enum: ['available', 'busy', 'rented'], default: 'available' },
+        status: { type: String, enum: ['available', 'busy', 'rented', 'unavailable'], default: 'available' },
         isPrimary: { type: Boolean, default: false },
         rentalFare: { type: Number, default: 0 },
         rentalUnit: { type: String, enum: ['hr', 'day'], default: 'hr' }

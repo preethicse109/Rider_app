@@ -18,6 +18,7 @@ import 'help_screen.dart';
 import 'qr_code_screen.dart';
 import 'rental_management_screen.dart';
 import 'complete_profile_screen.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -671,8 +672,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-              IconButton(
-                onPressed: () {},
+               IconButton(
+                onPressed: () {
+                  final phone = activeRide?['rider']?['phone'];
+                  if (phone != null) {
+                    _makePhoneCall(phone);
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text("Phone number not available"))
+                    );
+                  }
+                },
                 icon: const Icon(Icons.call, color: AppColors.success),
                 style: IconButton.styleFrom(backgroundColor: AppColors.success.withOpacity(0.1)),
               ),
@@ -922,6 +932,22 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _makePhoneCall(String phoneNumber) async {
+    final Uri launchUri = Uri(
+      scheme: 'tel',
+      path: phoneNumber,
+    );
+    if (await canLaunchUrl(launchUri)) {
+      await launchUrl(launchUri);
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Could not launch dialer for $phoneNumber"))
+        );
+      }
+    }
   }
 }
 
