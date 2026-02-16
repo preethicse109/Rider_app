@@ -209,7 +209,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  // Financial Activity Section
+                  // 2. Financial Hub (Revenue)
                   _buildSectionHeader('Earning Summary'),
                   const SizedBox(height: 12),
                   Row(
@@ -236,7 +236,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       const SizedBox(width: 16),
                       Expanded(
                         child: _statCard(
-                          'Total Rides', 
+                          'Trips', 
                           '${captain['totalTrips'] ?? 0}', 
                           Icons.local_taxi_outlined,
                           Colors.orange,
@@ -247,8 +247,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  // Quick Actions (QR, History)
-                  _buildSectionHeader('Menu Activity'),
+                  // 3. Quick Actions (Daily Operations)
+                  _buildSectionHeader('Quick Actions'),
                   const SizedBox(height: 12),
                   Container(
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
@@ -263,113 +263,55 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         _buildOptionTile(Icons.history, 'Trip History', 'View all completed rides', () {
                            Navigator.push(context, MaterialPageRoute(builder: (context) => const RideHistoryScreen()));
                         }),
-                        _buildOptionTile(Icons.bar_chart, 'Earnings & Payouts', 'Track your income activity', () {
-                           Navigator.push(context, MaterialPageRoute(builder: (context) => const EarningsScreen()));
-                        }),
                       ],
                     ),
                   ),
                   const SizedBox(height: 24),
 
-                  // Personal Details Section (Collapsible)
+                  // 4. Business Management (Pricing & Assets)
+                  _buildSectionHeader('Business Controls'),
+                  const SizedBox(height: 12),
                   Container(
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
-                    child: Theme(
-                      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                      child: ExpansionTile(
-                        title: _buildSectionHeader('Identity & Residence'),
-                        initiallyExpanded: false,
-                        childrenPadding: const EdgeInsets.only(left: 20, right: 20, bottom: 20),
-                        children: [
-                          _buildDetailRow(Icons.calendar_month, 'Date of Birth', _formatDate(captain['dob'])),
-                          const Divider(height: 32),
-                          _buildDetailRow(Icons.person_pin, 'Gender', _getValue(captain['gender']).toUpperCase()),
-                          const Divider(height: 32),
-                          _buildDetailRow(Icons.bloodtype, 'Blood Group', _getValue(captain['bloodGroup'])),
-                          const Divider(height: 32),
-                          _buildDetailRow(Icons.location_on, 'Current Address', _getValue(captain['address']?['current'])),
-                          const Divider(height: 32),
-                          _buildDetailRow(Icons.home_work, 'Permanent Address', _getValue(captain['address']?['permanent'])),
-                          const Divider(height: 32),
-                          _buildDetailRow(Icons.badge, 'License ID', _getValue(captain['licenseNumber'])),
+                    child: Column(
+                      children: [
+                        if ((captain['captainTypes'] ?? []).contains('acting_driver') || (captain['captainTypes'] ?? []).contains('acting_driver_self_vehicle'))
+                          _buildOptionTile(
+                            Icons.person_pin_rounded, 
+                            'Acting Driver Pricing', 
+                            'Manage your personal driving rates', 
+                            () => _showPricingHub(context, provider, captain, false, showActing: true),
+                            tileColor: AppColors.primary.withOpacity(0.03),
+                          ),
+                        if (isRental) ...[
+                          if ((captain['captainTypes'] ?? []).contains('acting_driver')) const Divider(height: 1),
+                          _buildOptionTile(
+                            Icons.car_rental_rounded, 
+                            'Rental Service Pricing', 
+                            'Manage your vehicle rental rates', 
+                            () => _showPricingHub(context, provider, captain, true, showRental: true),
+                            tileColor: Colors.blue.withOpacity(0.03),
+                          ),
                         ],
-                      ),
+                        if (!isActingDriverPure(captain)) ...[
+                           const Divider(height: 1),
+                           _buildOptionTile(
+                             Icons.directions_car_filled_rounded, 
+                             'My Vehicles', 
+                             'View and update your registered vehicles', 
+                             () => _showFleetHub(context, provider, isRental),
+                             tileColor: Colors.orange.withOpacity(0.03),
+                           ),
+                        ],
+                      ],
                     ),
                   ),
                   const SizedBox(height: 24),
 
-                  // Vehicle Fleet Section
-                  if (!isActingDriverPure(captain)) ...[
-                    _buildSectionHeader('Your Fleet'),
-                    const SizedBox(height: 12),
-                    ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: vehicles.length,
-                      separatorBuilder: (context, index) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) {
-                        final v = vehicles[index];
-                        return Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
-                          child: Column(
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(Icons.directions_car, color: AppColors.primary),
-                                  const SizedBox(width: 12),
-                                  Text('Vehicle ${index + 1}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                                  const Spacer(),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                    decoration: BoxDecoration(color: Colors.green.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
-                                    child: Text(v['status']?.toUpperCase() ?? 'ACTIVE', style: const TextStyle(color: Colors.green, fontSize: 10, fontWeight: FontWeight.bold)),
-                                  ),
-                                ],
-                              ),
-                              const Divider(height: 24),
-                              _buildDetailRow(Icons.car_repair, 'Model', v['model'] ?? 'N/A'),
-                              const SizedBox(height: 12),
-                              _buildDetailRow(Icons.tag, 'Plate', v['plateNumber'] ?? 'N/A'),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 24),
-                  ],
-                  if (isRental) ...[
-                    const SizedBox(height: 12),
-                    _buildOptionTile(Icons.add_circle_outline, 'Register Another Vehicle', 'Expand your rental fleet', () {
-                       Navigator.push(context, MaterialPageRoute(builder: (context) => const CompleteProfileScreen(startStep: 3)));
-                    }),
-                  ],
-                  const SizedBox(height: 24),
 
-                  // Acting Driver Services Section
-                  if ((captain['captainTypes'] ?? []).contains('acting_driver') || (captain['captainTypes'] ?? []).contains('acting_driver_self_vehicle')) ...[
-                    _buildSectionHeader('Acting Driver Services'),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
-                      child: Column(
-                        children: [
-                          _buildServiceItem(context, provider, captain, 'Car', Icons.directions_car),
-                          const Divider(),
-                          _buildServiceItem(context, provider, captain, 'Bike', Icons.two_wheeler),
-                          const Divider(),
-                          _buildServiceItem(context, provider, captain, 'Truck', Icons.local_shipping),
-                           const Divider(),
-                          _buildServiceItem(context, provider, captain, 'Auto', Icons.local_taxi), // Added Auto as well
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                  ],
 
-                  // Legal Section
-                  _buildSectionHeader('Legal'),
+                  // 7. Security & Legal Hub
+                  _buildSectionHeader('Account & Legal'),
                   const SizedBox(height: 12),
                   Container(
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
@@ -442,142 +384,748 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildOptionTile(IconData icon, String title, String subtitle, VoidCallback onTap, {bool isDestructive = false}) {
+  Widget _buildOptionTile(IconData icon, String title, String subtitle, VoidCallback onTap, {bool isDestructive = false, Color? tileColor}) {
     return ListTile(
-      leading: Icon(icon, color: isDestructive ? AppColors.error : AppColors.textPrimary),
-      title: Text(title, style: TextStyle(color: isDestructive ? AppColors.error : AppColors.textPrimary, fontWeight: FontWeight.w600)),
+      tileColor: tileColor,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      leading: Icon(icon, color: isDestructive ? AppColors.error : AppColors.primary),
+      title: Text(title, style: TextStyle(color: isDestructive ? AppColors.error : AppColors.textPrimary, fontWeight: FontWeight.w700)),
       subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
       trailing: const Icon(Icons.chevron_right, size: 20, color: Colors.grey),
       onTap: onTap,
     );
   }
 
-  Widget _buildServiceItem(BuildContext context, CaptainProvider provider, Map<String, dynamic> captain, String type, IconData icon) {
-    // Merge registered types with current active service type
+  void _showFleetHub(BuildContext context, CaptainProvider provider, bool isRental) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Consumer<CaptainProvider>(
+        builder: (context, prov, child) {
+          final List<dynamic> vehicles = prov.captain?['vehicles'] ?? [];
+          return Container(
+            height: MediaQuery.of(context).size.height * 0.75,
+            decoration: const BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+            ),
+            child: Column(
+              children: [
+                const SizedBox(height: 12),
+                Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))),
+                const SizedBox(height: 20),
+                const Text('My Vehicles', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                const Text('Manage your registered assets', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                const SizedBox(height: 20),
+                Expanded(
+                  child: vehicles.isEmpty 
+                    ? const Center(child: Text('No vehicles added yet'))
+                    : ListView.builder(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        itemCount: vehicles.length,
+                        itemBuilder: (context, index) {
+                          final v = vehicles[index];
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 16),
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    const Icon(Icons.directions_car, color: AppColors.primary),
+                                    const SizedBox(width: 12),
+                                    Text(v['model'] ?? 'Vehicle ${index + 1}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                    const Spacer(),
+                                    Transform.scale(
+                                      scale: 0.75,
+                                      child: Switch(
+                                        value: v['status'] == 'available',
+                                        onChanged: (val) => _handleVehicleStatusToggle(prov, v, val),
+                                        activeColor: Colors.green,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      onPressed: () => _handleDeleteVehicle(prov, v),
+                                      icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: (v['status'] == 'available') ? Colors.green.withOpacity(0.1) : Colors.red.withOpacity(0.1),
+                                        borderRadius: BorderRadius.circular(8)
+                                      ),
+                                      child: Text(
+                                        (v['status'] ?? 'available').toUpperCase(), 
+                                        style: TextStyle(
+                                          color: (v['status'] == 'available') ? Colors.green : Colors.red,
+                                          fontSize: 10, 
+                                          fontWeight: FontWeight.bold
+                                        )
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const Divider(height: 24),
+                                _buildDetailRow(Icons.car_repair, 'Model', v['model'] ?? 'N/A'),
+                                const SizedBox(height: 12),
+                                _buildDetailRow(Icons.tag, 'Plate', v['plateNumber'] ?? 'N/A'),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                ),
+                if (isRental) 
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: ElevatedButton.icon(
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const CompleteProfileScreen(startStep: 3))),
+                      icon: const Icon(Icons.add_circle_outline),
+                      label: const Text('Add New Vehicle'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        minimumSize: const Size(double.infinity, 50),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 10),
+              ],
+            ),
+          );
+        }
+      ),
+    );
+  }
+
+  void _showPricingHub(BuildContext context, CaptainProvider provider, Map<String, dynamic> captainSnapshot, bool isRental, {bool showActing = false, bool showRental = false}) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Consumer<CaptainProvider>(
+        builder: (context, provider, child) {
+          final captain = provider.captain ?? captainSnapshot;
+          return Container(
+            height: MediaQuery.of(context).size.height * 0.7,
+            decoration: const BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+            ),
+            child: Column(
+              children: [
+                const SizedBox(height: 12),
+                Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))),
+                const SizedBox(height: 20),
+                Text(
+                  showActing ? 'Acting Driver Rates' : 'Rental Service Rates', 
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  showActing ? 'Set your personal charges per hour/day' : 'Set your vehicle rental charges', 
+                  style: const TextStyle(color: Colors.grey, fontSize: 13)
+                ),
+                const SizedBox(height: 20),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      children: [
+                        if (showActing) ...[
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+                            child: Column(
+                              children: [
+                                _buildServiceItem(context, provider, captain, 'Car', Icons.directions_car),
+                                const Divider(),
+                                _buildServiceItem(context, provider, captain, 'Bike', Icons.two_wheeler),
+                                const Divider(),
+                                _buildServiceItem(context, provider, captain, 'Truck', Icons.local_shipping),
+                                const Divider(),
+                                _buildServiceItem(context, provider, captain, 'Auto', Icons.local_taxi),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                        ],
+                        if (showRental) ...[
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+                            child: Column(
+                              children: [
+                                _buildServiceItem(context, provider, captain, 'Car', Icons.directions_car, isRentalMode: true),
+                                const Divider(),
+                                _buildServiceItem(context, provider, captain, 'Bike', Icons.two_wheeler, isRentalMode: true),
+                                const Divider(),
+                                _buildServiceItem(context, provider, captain, 'Truck', Icons.local_shipping, isRentalMode: true),
+                                const Divider(),
+                                _buildServiceItem(context, provider, captain, 'Auto', Icons.local_taxi, isRentalMode: true),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+      ),
+    );
+  }
+
+  Widget _buildServiceItem(BuildContext context, CaptainProvider provider, Map<String, dynamic> captain, String type, IconData icon, {bool isRentalMode = false}) {
     final List<dynamic> registeredRaw = captain['registeredServiceTypes'] ?? [];
     final Set<String> registered = registeredRaw.map((e) => e.toString()).toSet();
-    if (captain['serviceType'] != null) {
-      registered.add(captain['serviceType'].toString());
-    }
+    if (captain['serviceType'] != null) registered.add(captain['serviceType'].toString());
 
-    final bool isRegistered = registered.contains(type);
-    final bool isActive = captain['serviceType'] == type;
+    final bool isCarRental = isRentalMode && type == 'Car';
+    final List<dynamic> vehicles = captain['vehicles'] ?? [];
+    final List<dynamic> typeVehicles = vehicles.where((v) => (v['type'] ?? '').toString().toLowerCase() == type.toLowerCase() || (type == 'Car' && (v['type'] ?? '').toString().toLowerCase() == 'cab')).toList();
+    final List<dynamic> carVehicles = type.toLowerCase() == 'car' ? typeVehicles : vehicles.where((v) => (v['type'] ?? '').toString().toLowerCase() == 'car' || (v['type'] ?? '').toString().toLowerCase() == 'cab').toList();
+
+    bool isRegistered = registered.contains(type);
+    if (isRentalMode && typeVehicles.isNotEmpty) isRegistered = true;
+
+    final List<dynamic> activeRental = captain['activeRentalTypes'] ?? [];
+    final bool isActiveActing = !isRentalMode && (captain['serviceType'] == type || captain['serviceType'] == (type == 'Car' ? 'Cab' : type));
+    final bool isActiveRental = isRentalMode && activeRental.contains(type);
+    final bool isAnyActive = isRentalMode ? isActiveRental : isActiveActing;
 
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: isActive ? AppColors.primary.withOpacity(0.08) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: isAnyActive ? AppColors.primary.withOpacity(0.08) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isActive ? AppColors.primary.withOpacity(0.4) : Colors.grey.shade200,
-          width: isActive ? 2 : 1,
+          color: isAnyActive ? AppColors.primary.withOpacity(0.4) : Colors.grey.shade200,
+          width: isAnyActive ? 1.5 : 1,
         ),
-        boxShadow: isActive ? [
-          BoxShadow(
-            color: AppColors.primary.withOpacity(0.1),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          )
-        ] : [],
       ),
-      child: Row(
+      child: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: isActive ? AppColors.primary.withOpacity(0.15) : Colors.grey.shade100,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              icon, 
-              color: isActive ? AppColors.primary : (isRegistered ? Colors.grey.shade600 : Colors.grey.shade400), 
-              size: 26,
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  type, 
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold, 
-                    fontSize: 16, 
-                    color: isActive ? AppColors.primary : AppColors.textPrimary,
-                  ),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: isAnyActive ? AppColors.primary.withOpacity(0.15) : Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(height: 2),
-                Row(
+                child: Icon(
+                  icon, 
+                  color: isAnyActive ? AppColors.primary : (isRegistered ? Colors.grey.shade600 : Colors.grey.shade400), 
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (isActive)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.green.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: const Text(
-                          'ACTIVE NOW',
-                          style: TextStyle(
-                            color: Colors.green,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      )
-                    else if (isRegistered)
-                      const Text(
-                        'Tap to activate',
-                        style: TextStyle(
-                          color: Colors.blue,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      )
-                    else
-                      const Text(
-                        'Not registered',
-                        style: TextStyle(
-                          color: Colors.orange,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                        ),
+                    Text(
+                      type, 
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold, 
+                        fontSize: 16, 
+                        color: isAnyActive ? AppColors.primary : AppColors.textPrimary,
                       ),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        if (isAnyActive)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.green.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              'ACTIVE NOW',
+                              style: TextStyle(
+                                color: Colors.green,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          )
+                        else if (isRegistered)
+                          const Text(
+                            'Tap to activate',
+                            style: TextStyle(
+                              color: Colors.blue,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          )
+                        else
+                          const Text(
+                            'Not registered',
+                            style: TextStyle(
+                              color: Colors.orange,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        if ((isRegistered || isAnyActive) && !isCarRental) ...[
+                          const SizedBox(width: 8),
+                          _buildFareBadge(captain, type, isRental: isRentalMode),
+                        ],
+                      ],
+                    ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          if (isRegistered)
-            Transform.scale(
-              scale: 0.9,
-              child: Switch(
-                value: isActive,
-                onChanged: isActive ? null : (value) {
-                  if (value) {
-                    _handleServiceSwitch(provider, type);
-                  }
-                },
-                activeColor: Colors.white,
-                activeTrackColor: AppColors.primary,
-                inactiveThumbColor: Colors.white,
-                inactiveTrackColor: Colors.grey.shade300,
               ),
-            )
-          else
-            IconButton(
-              onPressed: () => _handleServiceRegistration(provider, type),
-              icon: const Icon(Icons.add_circle_outline),
-              color: AppColors.primary,
-              iconSize: 28,
-              tooltip: 'Add $type',
-            ),
+              const SizedBox(width: 12),
+              if (isRegistered) ...[
+                if (!isCarRental)
+                  IconButton(
+                    onPressed: () => _handleEditFare(provider, type),
+                    icon: const Icon(Icons.edit_note_rounded, size: 26),
+                    color: Colors.blue,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                const SizedBox(width: 8),
+                Transform.scale(
+                  scale: 0.85,
+                  child: Switch(
+                    value: isAnyActive,
+                    onChanged: (value) {
+                      if (isRentalMode) {
+                        _handleRentalToggle(provider, type, value);
+                      } else {
+                        _handleServiceSwitch(provider, value ? type : '');
+                      }
+                    },
+                    activeColor: Colors.white,
+                    activeTrackColor: AppColors.primary,
+                  ),
+                ),
+              ] else
+                IconButton(
+                  onPressed: () => _handleServiceRegistration(provider, type),
+                  icon: const Icon(Icons.add_circle_outline),
+                  color: Colors.orange,
+                  iconSize: 28,
+                  tooltip: 'Add $type',
+                ),
+            ],
+          ),
+          if (isCarRental && isAnyActive && carVehicles.isNotEmpty) ...[
+            const Divider(height: 24),
+            ...carVehicles.map((v) => Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.grey.shade100),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.minor_crash_rounded, color: Colors.blue, size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(v['model'] ?? 'Unknown Model', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                        Text(v['plateNumber'] ?? '-', style: TextStyle(color: Colors.grey.shade600, fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                  _buildVehicleFareBadge(v),
+                  const SizedBox(width: 8),
+                  Transform.scale(
+                    scale: 0.7,
+                    child: Switch(
+                      value: v['status'] == 'available',
+                      onChanged: (val) => _handleVehicleStatusToggle(provider, v, val),
+                      activeColor: Colors.green,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => _handleEditVehicleFare(provider, v),
+                    icon: const Icon(Icons.edit_note_rounded, color: Colors.blue, size: 24),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    onPressed: () => _handleDeleteVehicle(provider, v),
+                    icon: Icon(Icons.delete_outline_rounded, color: Colors.red.shade400, size: 22),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                ],
+              ),
+            )).toList(),
+          ],
         ],
       ),
     );
+  }
+
+  Widget _buildFareBadge(Map<String, dynamic> captain, String type, {bool isRental = false}) {
+    final List<dynamic> fares = captain['serviceFares'] ?? [];
+    final fareData = fares.firstWhere(
+      (f) => f['serviceType'].toString() == type,
+      orElse: () => null,
+    );
+
+    if (fareData == null) return const SizedBox();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        '₹${fareData['fare']}/${fareData['unit'] ?? (isRental ? 'day' : 'hr')}',
+        style: const TextStyle(
+          color: AppColors.primary,
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVehicleFareBadge(Map<String, dynamic> vehicle) {
+    if (vehicle['rentalFare'] == null || vehicle['rentalFare'] == 0) return const SizedBox();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        '₹${vehicle['rentalFare']}/${vehicle['rentalUnit'] ?? 'day'}',
+        style: const TextStyle(
+          color: AppColors.primary,
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleEditVehicleFare(CaptainProvider provider, Map<String, dynamic> vehicle) async {
+    final fareController = TextEditingController(text: (vehicle['rentalFare'] ?? 0).toString());
+    String fareUnit = vehicle['rentalUnit'] ?? 'day';
+    final String vehicleLabel = "${vehicle['model']} (${vehicle['plateNumber']})";
+
+    final bool? confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('Rental Fare: $vehicleLabel'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Set rental price for this specific vehicle:'),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: fareController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        hintText: 'Amount',
+                        prefixText: '₹ ',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: fareUnit,
+                          isExpanded: true,
+                          items: const [
+                            DropdownMenuItem(value: 'hr', child: Text('/ hr')),
+                            DropdownMenuItem(value: 'day', child: Text('/ day')),
+                          ],
+                          onChanged: (val) => setDialogState(() => fareUnit = val!),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+              child: const Text('Update'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      showDialog(context: context, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
+
+      final List<dynamic> vehicles = List.from(provider.captain!['vehicles'] ?? []);
+      final int index = vehicles.indexWhere((v) => v['_id'] == vehicle['_id']);
+      
+      if (index != -1) {
+        vehicles[index] = {
+          ...vehicles[index],
+          'rentalFare': double.tryParse(fareController.text) ?? 0,
+          'rentalUnit': fareUnit
+        };
+      }
+
+      final updatedData = await ApiService.updateCaptainStatus(provider.captain!['_id'], {
+        'vehicles': vehicles
+      });
+      await provider.updateCaptainData(updatedData);
+      
+      if (mounted) {
+        Navigator.pop(context); // Dismiss loading
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Fare updated for $vehicleLabel')));
+      }
+    } catch (e) {
+      if (mounted) Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Update failed: $e')));
+    }
+  }
+
+  Future<void> _handleVehicleStatusToggle(CaptainProvider provider, Map<String, dynamic> vehicle, bool isAvailable) async {
+    try {
+      showDialog(context: context, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
+
+      final List<dynamic> vehicles = List.from(provider.captain!['vehicles'] ?? []);
+      final int index = vehicles.indexWhere((v) => v['_id'] == vehicle['_id']);
+      
+      if (index != -1) {
+        vehicles[index] = {
+          ...vehicles[index],
+          'status': isAvailable ? 'available' : 'busy'
+        };
+      }
+
+      final updatedData = await ApiService.updateCaptainStatus(provider.captain!['_id'], {
+        'vehicles': vehicles
+      });
+      await provider.updateCaptainData(updatedData);
+      
+      if (mounted) {
+        Navigator.pop(context); // Dismiss loading
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("${vehicle['model']} is now ${isAvailable ? 'Available' : 'Unavailable'}")));
+      }
+    } catch (e) {
+      if (mounted) Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Status update failed: $e')));
+    }
+  }
+
+  Future<void> _handleDeleteVehicle(CaptainProvider provider, Map<String, dynamic> vehicle) async {
+    final String vehicleLabel = "${vehicle['model']} (${vehicle['plateNumber']})";
+    
+    final bool? confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Vehicle?'),
+        content: Text('Are you sure you want to remove $vehicleLabel from your fleet? This action cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true), 
+            child: const Text('Delete', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      showDialog(context: context, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
+
+      final List<dynamic> vehicles = List.from(provider.captain!['vehicles'] ?? []);
+      vehicles.removeWhere((v) => v['_id'] == vehicle['_id']);
+
+      final updatedData = await ApiService.updateCaptainStatus(provider.captain!['_id'], {
+        'vehicles': vehicles
+      });
+      await provider.updateCaptainData(updatedData);
+      
+      if (mounted) {
+        Navigator.pop(context); // Dismiss loading
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$vehicleLabel removed')));
+      }
+    } catch (e) {
+      if (mounted) Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Delete failed: $e')));
+    }
+  }
+
+  Future<void> _handleEditFare(CaptainProvider provider, String type) async {
+    final List<dynamic> fares = provider.captain!['serviceFares'] ?? [];
+    final fareData = fares.firstWhere(
+      (f) => f['serviceType'].toString() == type,
+      orElse: () => null,
+    );
+
+    final fareController = TextEditingController(text: fareData != null ? fareData['fare'].toString() : '');
+    String fareUnit = fareData != null ? (fareData['unit'] ?? 'hr') : 'hr';
+
+    final bool? confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('Update Fare for $type'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Set your new acting driver charges:'),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: fareController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        hintText: 'Amount',
+                        prefixText: '₹ ',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: fareUnit,
+                          isExpanded: true,
+                          items: const [
+                            DropdownMenuItem(value: 'hr', child: Text('/ hr')),
+                            DropdownMenuItem(value: 'day', child: Text('/ day')),
+                          ],
+                          onChanged: (val) => setDialogState(() => fareUnit = val!),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+              child: const Text('Update'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      showDialog(context: context, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
+
+      final Map<String, dynamic> faresMap = {
+        for (var f in fares) f['serviceType'].toString(): f
+      };
+      
+      faresMap[type] = {
+        'serviceType': type,
+        'fare': double.tryParse(fareController.text) ?? 0,
+        'unit': fareUnit
+      };
+      
+      final List<Map<String, dynamic>> finalServiceFares = faresMap.values.map((e) => Map<String, dynamic>.from(e)).toList();
+
+      final updatedData = await ApiService.updateCaptainStatus(provider.captain!['_id'], {
+        'serviceFares': finalServiceFares
+      });
+      await provider.updateCaptainData(updatedData);
+      
+      if (mounted) {
+        Navigator.pop(context); // Dismiss loading
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Fare updated for $type')));
+      }
+    } catch (e) {
+      if (mounted) Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Update failed: $e')));
+    }
+  }
+
+  Future<void> _handleRentalToggle(CaptainProvider provider, String type, bool value) async {
+    try {
+      showDialog(context: context, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
+      
+      final List<dynamic> currentActive = List.from(provider.captain!['activeRentalTypes'] ?? []);
+      if (value) {
+        if (!currentActive.contains(type)) currentActive.add(type);
+      } else {
+        currentActive.remove(type);
+      }
+
+      final updatedData = await ApiService.updateCaptainStatus(provider.captain!['_id'], {
+        'activeRentalTypes': currentActive
+      });
+      await provider.updateCaptainData(updatedData);
+      
+      if (mounted) {
+        Navigator.pop(context); // Dismiss loading
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Rental for $type ${value ? 'enabled' : 'disabled'}')));
+      }
+    } catch (e) {
+      if (mounted) Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Update failed: $e')));
+    }
   }
 
   Future<void> _handleServiceSwitch(CaptainProvider provider, String type) async {
@@ -589,7 +1137,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       
       if (mounted) {
         Navigator.pop(context); // Dismiss loading
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Switched to acting driver for $type')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(type.isEmpty ? 'Acting service turned off' : 'Switched to acting driver for $type')));
       }
     } catch (e) {
       if (mounted) Navigator.pop(context);
@@ -598,23 +1146,81 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _handleServiceRegistration(CaptainProvider provider, String type) async {
-    // 1. Confirmation Dialog
+    final fareController = TextEditingController();
+    String fareUnit = 'hr';
+
+    // 1. Fare & Confirmation Dialog
     final bool? confirm = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Register as Acting Driver for $type?'),
-        content: Text('Do you confirm that you have a valid license and experience to drive a $type? This will be added to your profile.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('Register as Acting Driver for $type?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Do you confirm that you have a valid license and experience to drive a $type? This will be added to your profile.'),
+              const SizedBox(height: 20),
+              const Text('Enter your fare amount:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: fareController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        hintText: 'Amount',
+                        prefixText: '₹ ',
+                        isDense: true,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: fareUnit,
+                          isExpanded: true,
+                          items: const [
+                            DropdownMenuItem(value: 'hr', child: Text('/ hr')),
+                            DropdownMenuItem(value: 'day', child: Text('/ day')),
+                          ],
+                          onChanged: (val) => setDialogState(() => fareUnit = val!),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            child: const Text('Confirm'),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (fareController.text.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter fare amount')));
+                  return;
+                }
+                Navigator.pop(context, true);
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+              child: const Text('Confirm'),
+            ),
+          ],
+        ),
       ),
     );
 
@@ -636,9 +1242,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       final updatedList = registeredSet.toList();
 
+      // Prepare Service Fares
+      final List<dynamic> existingFares = provider.captain!['serviceFares'] ?? [];
+      final Map<String, dynamic> faresMap = {
+        for (var f in existingFares) f['serviceType'].toString(): f
+      };
+      
+      // Add newly registered service fare
+      faresMap[type] = {
+        'serviceType': type,
+        'fare': double.tryParse(fareController.text) ?? 0,
+        'unit': fareUnit
+      };
+      
+      final List<Map<String, dynamic>> finalServiceFares = faresMap.values.map((e) => Map<String, dynamic>.from(e)).toList();
+
       final updatedData = await ApiService.updateCaptainStatus(provider.captain!['_id'], {
         'registeredServiceTypes': updatedList,
-        'serviceType': type // Automatically switch to the newly registered category
+        'serviceType': type, // Automatically switch to the newly registered category
+        'serviceFares': finalServiceFares
       });
       await provider.updateCaptainData(updatedData);
       

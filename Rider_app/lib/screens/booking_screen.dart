@@ -345,28 +345,58 @@ class _BookingScreenState extends State<BookingScreen> {
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.black),
                 ),
                 const SizedBox(height: 4),
-                 Row(
-                  children: [
-                    const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
-                    const SizedBox(width: 4),
-                    Text(
-                      rating, 
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      widget.vehicleType,
-                      style: TextStyle(color: Colors.grey.shade500, fontWeight: FontWeight.w600, fontSize: 13),
-                    ),
-                  ],
-                ),
-              ],
+                  Row(
+                    children: [
+                      const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
+                      const SizedBox(width: 4),
+                      Text(
+                        rating, 
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        widget.vehicleType,
+                        style: TextStyle(color: Colors.grey.shade500, fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
+                      const Spacer(),
+                      _buildFareDisplay(),
+                    ],
+                  ),
+                ],
+              ),
             ),
+          ],
+        ),
+      );
+    }
+
+    Widget _buildFareDisplay() {
+      final fares = widget.driverDetails?['serviceFares'] as List? ?? [];
+      final String searchType = (widget.vehicleType == 'Cab') ? 'Car' : widget.vehicleType;
+      
+      final fareData = fares.firstWhere(
+        (f) => f['serviceType'].toString().toLowerCase() == searchType.toLowerCase(),
+        orElse: () => null,
+      );
+
+      if (fareData == null) return const SizedBox();
+
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE53935).withOpacity(0.1),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          "₹${fareData['fare']}/${fareData['unit'] ?? 'hr'}",
+          style: const TextStyle(
+            color: Color(0xFFE53935),
+            fontWeight: FontWeight.bold,
+            fontSize: 13,
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      );
+    }
 
   Widget _buildTimeParams(BuildContext context, {required String title, required String value, required IconData icon, required VoidCallback onTap}) {
     return GestureDetector(

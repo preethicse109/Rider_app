@@ -70,36 +70,27 @@ class _NearbyDriversScreenState extends State<NearbyDriversScreen> {
     });
 
     try {
-      Position position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.medium,
-        timeLimit: const Duration(seconds: 10),
-      );
+      Position? position = await Geolocator.getLastKnownPosition();
+      
+      // If last known is older than 2 mins or null, get current
+      if (position == null) {
+        position = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.low,
+          timeLimit: const Duration(seconds: 5),
+        );
+      }
 
       _currentPosition = position;
-
-      // Reverse geocoding
-      try {
-        final url = Uri.parse('https://nominatim.openstreetmap.org/reverse?lat=${position.latitude}&lon=${position.longitude}&format=json');
-        final geoResponse = await http.get(url, headers: {'User-Agent': 'rider_app_technical_demo'});
-        if (geoResponse.statusCode == 200) {
-          final data = json.decode(geoResponse.body);
-          if (mounted) {
-            setState(() {
-              _currentLocationName = data['display_name']?.split(',').take(2).join(',') ?? "Current Location";
-            });
-          }
-        }
-      } catch (e) {
-        debugPrint("Reverse geocoding failed: $e");
-        if (mounted) setState(() => _currentLocationName = "Current Location");
-      }
+      
+      // Fire and forget reverse geocoding (don't await it here)
+      _updateLocationName(position);
 
       final response = await ApiService.getNearbyCaptains(
         latitude: position.latitude,
         longitude: position.longitude,
         radius: 10000,
-        serviceType: 'acting_driver',
         vehicleType: widget.vehicleType == 'Cab' ? 'Car' : widget.vehicleType,
+        serviceType: 'acting_driver',
       );
 
       if (mounted) {
@@ -123,6 +114,20 @@ class _NearbyDriversScreenState extends State<NearbyDriversScreen> {
               final vehicles = driver['vehicles'] ?? [];
               dynamic matchedVehicle;
 
+              // Extract fare for this category
+              final List<dynamic> fares = driver['serviceFares'] ?? [];
+              // Use normalized mapping for fare lookup
+              final String fareLookupType = (widget.vehicleType == 'Cab') ? 'Car' : widget.vehicleType;
+              final fareData = fares.firstWhere(
+                (f) => f['serviceType'].toString().toLowerCase() == fareLookupType.toLowerCase(),
+                orElse: () => null,
+              );
+
+              String fareDisplay = "N/A";
+              if (fareData != null) {
+                fareDisplay = "₹${fareData['fare']}/${fareData['unit'] ?? 'hr'}";
+              }
+
               // Priority: Find the actual vehicle object that matches the type
               for (var v in vehicles) {
                 final String vType = (v['type']?.toString() ?? '').toLowerCase();
@@ -142,6 +147,7 @@ class _NearbyDriversScreenState extends State<NearbyDriversScreen> {
                   'type': searchType,
                 },
                 'distance': distance,
+                'fareDisplay': fareDisplay,
               });
             }
           }
@@ -158,6 +164,23 @@ class _NearbyDriversScreenState extends State<NearbyDriversScreen> {
           _isLoading = false;
         });
       }
+    }
+  }
+
+  Future<void> _updateLocationName(Position position) async {
+    try {
+      final url = Uri.parse('https://nominatim.openstreetmap.org/reverse?lat=${position.latitude}&lon=${position.longitude}&format=json');
+      final geoResponse = await http.get(url, headers: {'User-Agent': 'rider_app_technical_demo'});
+      if (geoResponse.statusCode == 200) {
+        final data = json.decode(geoResponse.body);
+        if (mounted) {
+          setState(() {
+            _currentLocationName = data['display_name']?.split(',').take(2).join(',') ?? "Current Location";
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint("Reverse geocoding failed: $e");
     }
   }
 
@@ -266,6 +289,7 @@ class _NearbyDriversScreenState extends State<NearbyDriversScreen> {
     final driver = item['driverData'];
     final vehicle = item['vehicleData'];
     final double distance = item['distance'] ?? 0.0;
+    final String fareDisplay = item['fareDisplay'] ?? "N/A";
 
     return GestureDetector(
       onTap: () {
@@ -381,7 +405,7 @@ class _NearbyDriversScreenState extends State<NearbyDriversScreen> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  "₹${300 + (index * 50)}/hr",
+                  fareDisplay,
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Color(0xFFE53935)),
                 ),
                 const SizedBox(height: 6),

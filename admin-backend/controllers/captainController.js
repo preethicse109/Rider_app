@@ -51,9 +51,9 @@ exports.updateCaptain = async (req, res) => {
             updateData.availability = updateData.isOnline ? 'available' : 'offline';
         }
 
-        // Prevent overwriting with null/empty values
+        // Prevent overwriting with null/empty values (except for service type clearing)
         Object.keys(updateData).forEach(key => {
-            if (updateData[key] === null || updateData[key] === '') {
+            if (key !== 'serviceType' && (updateData[key] === null || updateData[key] === '')) {
                 delete updateData[key];
             }
         });
@@ -244,7 +244,8 @@ exports.getNearbyDrivers = async (req, res) => {
                 // registeredServiceTypes is now secondary/legacy for pure acting drivers
                 conditions.push({ serviceType: typeRegex });
             } else if (serviceType === 'rental') {
-                conditions.push({ 'vehicles.type': typeRegex });
+                conditions.push({ activeRentalTypes: typeRegex });
+                conditions.push({ vehicles: { $elemMatch: { type: typeRegex, status: 'available' } } });
             } else {
                 conditions.push({
                     $or: [
@@ -260,7 +261,7 @@ exports.getNearbyDrivers = async (req, res) => {
         console.log(`[NearSearch] Lat: ${latitude}, Lon: ${longitude}, Rad: ${radius}, Srv: ${serviceType}, Veh: ${vehicleType}`);
 
         let drivers = await Captain.find(query)
-            .select('name phone profileImage location vehicles rating totalTrips specializations captainTypes serviceType registeredServiceTypes status isOnline availability')
+            .select('name phone profileImage location vehicles rating totalTrips specializations captainTypes serviceType registeredServiceTypes status isOnline availability serviceFares')
             .limit(30);
 
         // --- Data Integrity Repair (Self-Healing) ---

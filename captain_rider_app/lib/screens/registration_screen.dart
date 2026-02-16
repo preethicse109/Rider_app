@@ -31,6 +31,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   final _plateController = TextEditingController();
   final _colorController = TextEditingController();
   final _experienceController = TextEditingController();
+  final _fareController = TextEditingController(); // Added
+  String _fareUnit = 'hr'; // Added
 
   // Step 3: Documents
   File? _licenseImage;
@@ -71,8 +73,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         }
         break;
       case 1:
-        if (_modelController.text.isEmpty || _plateController.text.isEmpty || _colorController.text.isEmpty || _experienceController.text.isEmpty) {
-          _showError('Please fill all vehicle details');
+        if (_modelController.text.isEmpty || _plateController.text.isEmpty || _colorController.text.isEmpty || _experienceController.text.isEmpty || _fareController.text.isEmpty) {
+          _showError('Please fill all vehicle and fare details');
           return false;
         }
         break;
@@ -112,6 +114,11 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         'plateNumber': _plateController.text,
         'vehicleColor': _colorController.text,
         'experience': int.tryParse(_experienceController.text) ?? 0,
+        'serviceFares': [{
+          'serviceType': selectedVehicle,
+          'fare': double.tryParse(_fareController.text) ?? 0,
+          'unit': _fareUnit
+        }],
         'licenseNumber': _licenseNumberController.text,
         'licenseImage': _licenseImage?.path ?? '',
         'idProofImage': _idProofImage?.path ?? '',
@@ -264,6 +271,39 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         _buildTextField('Vehicle Color', Icons.palette_outlined, _colorController),
         const SizedBox(height: 16),
         _buildTextField('Driving Experience (Years)', Icons.history, _experienceController, keyboardType: TextInputType.number),
+        const SizedBox(height: 24),
+        const Text('Fare Amount', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              flex: 2,
+              child: _buildTextField('Amount', Icons.payments_outlined, _fareController, keyboardType: TextInputType.number),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.grey.withOpacity(0.2)),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _fareUnit,
+                    isExpanded: true,
+                    items: const [
+                      DropdownMenuItem(value: 'hr', child: Text('/ hr')),
+                      DropdownMenuItem(value: 'day', child: Text('/ day')),
+                    ],
+                    onChanged: (val) => setState(() => _fareUnit = val!),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }

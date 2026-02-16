@@ -64,6 +64,8 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   String? _remotePan;
   String? _remoteBank;
   String _serviceType = 'Car'; // Default for acting_driver
+  final _fareController = TextEditingController();
+  String _fareUnit = 'hr'; // 'hr' or 'day'
 
   final ImagePicker _picker = ImagePicker();
 
@@ -144,6 +146,17 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       if (captain['serviceType'] != null) {
         String srv = captain['serviceType'].toString();
         _serviceType = (srv == 'Cab' || srv == 'car') ? 'Car' : srv;
+
+        // Prefill fare for current service type
+        final List<dynamic> fares = captain['serviceFares'] ?? [];
+        final serviceFare = fares.firstWhere(
+          (f) => f['serviceType'] == _serviceType,
+          orElse: () => null,
+        );
+        if (serviceFare != null) {
+          _fareController.text = (serviceFare['fare'] ?? '').toString();
+          _fareUnit = serviceFare['unit'] ?? 'hr';
+        }
       }
       
       setState(() {}); // Refresh UI
@@ -271,6 +284,10 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       case 3: // Service Type (Acting Driver)
         if (_serviceType.isEmpty) {
            _serviceType = 'Car'; // Default
+        }
+        if (_fareController.text.isEmpty) {
+          _showError('Please enter your fare amount');
+          return false;
         }
         break;
       case 4: // Vehicle Details (Rental/Self Vehicle)
@@ -413,6 +430,21 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           });
       }
 
+      // Prepare Service Fares
+      final List<dynamic> existingFares = captain?['serviceFares'] ?? [];
+      final Map<String, dynamic> faresMap = {
+        for (var f in existingFares) f['serviceType'].toString(): f
+      };
+      
+      // Update or add current service fare
+      faresMap[_serviceType] = {
+        'serviceType': _serviceType,
+        'fare': double.tryParse(_fareController.text) ?? 0,
+        'unit': _fareUnit
+      };
+      
+      final List<Map<String, dynamic>> finalServiceFares = faresMap.values.map((e) => Map<String, dynamic>.from(e)).toList();
+
       // 2. Add New Vehicles
       for (int i = 0; i < _addedVehicles.length; i++) {
         final v = _addedVehicles[i];
@@ -462,6 +494,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         'panCardImage': panBase64,
         'vehicles': vehiclesData,
         'serviceType': finalServiceType,
+        'serviceFares': finalServiceFares,
         'bankDetails': {
           'accountHolderName': _bankHolderController.text,
           'accountNumber': _bankAccountController.text,
@@ -672,6 +705,53 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
             );
           },
         ),
+        if (_serviceType.isNotEmpty) ...[
+          const SizedBox(height: 32),
+          const Text('Fare Amount', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          const Text('How much do you charge for this service?', style: TextStyle(color: Colors.grey, fontSize: 13)),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: _fareController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    hintText: 'Enter amount',
+                    prefixText: '₹ ',
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.grey.shade200),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: _fareUnit,
+                      items: const [
+                        DropdownMenuItem(value: 'hr', child: Text('/ Hour')),
+                        DropdownMenuItem(value: 'day', child: Text('/ Day')),
+                      ],
+                      onChanged: (val) => setState(() => _fareUnit = val!),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 32),
         if (_serviceType.isNotEmpty)
           Container(

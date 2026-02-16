@@ -81,7 +81,7 @@ router.post('/captain/register', async (req, res) => {
         name, email, phone, password,
         vehicleType, vehicleModel, plateNumber, vehicleColor,
         licenseNumber, licenseImage, idProofImage, vehicleRCImage,
-        experience, bankDetails
+        experience, bankDetails, serviceFares
     } = req.body;
 
     console.log('Incoming Captain Registration:', { email, bankDetails });
@@ -103,6 +103,7 @@ router.post('/captain/register', async (req, res) => {
                 color: vehicleColor || 'Default',
                 type: vehicleType
             },
+            serviceFares: serviceFares || [],
             bankDetails: bankDetails || {}
         });
 
@@ -143,7 +144,7 @@ router.post('/captain/verify-otp', async (req, res) => {
             if (!captainTypes || !Array.isArray(captainTypes) || captainTypes.length === 0) {
                 console.log('Registration failed: Missing captainTypes');
                 return res.status(400).json({ message: 'At least one Captain type is required for registration' });
-            } 
+            }
             // Registration flow
             console.log('Registering new captain with types:', captainTypes);
             captain = new Captain({

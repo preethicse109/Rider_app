@@ -72,29 +72,19 @@ class _NearbyRentalVehiclesScreenState extends State<NearbyRentalVehiclesScreen>
     });
 
     try {
-      Position position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.medium,
-        timeLimit: const Duration(seconds: 10),
-      );
+      Position? position = await Geolocator.getLastKnownPosition();
+      
+      if (position == null) {
+        position = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.low,
+          timeLimit: const Duration(seconds: 5),
+        );
+      }
 
       _currentPosition = position;
-
-      // Reverse geocoding for UI display
-      try {
-        final url = Uri.parse('https://nominatim.openstreetmap.org/reverse?lat=${position.latitude}&lon=${position.longitude}&format=json');
-        final geoResponse = await http.get(url, headers: {'User-Agent': 'rider_app_technical_demo'});
-        if (geoResponse.statusCode == 200) {
-          final data = json.decode(geoResponse.body);
-          if (mounted) {
-            setState(() {
-              _currentLocationName = data['display_name']?.split(',').take(2).join(',') ?? "Current Location";
-            });
-          }
-        }
-      } catch (e) {
-        debugPrint("Reverse geocoding failed: $e");
-        if (mounted) setState(() => _currentLocationName = "Current Location");
-      }
+      
+      // Background reverse geocoding
+      _updateLocationName(position);
 
       final response = await ApiService.getNearbyCaptains(
         latitude: position.latitude,
@@ -117,7 +107,7 @@ class _NearbyRentalVehiclesScreenState extends State<NearbyRentalVehiclesScreen>
             debugPrint("Found rental partner: ${driver['name']} with ${vehicles.length} vehicles");
 
             for (var v in vehicles) {
-              if (v['type'] == reqType) {
+              if (v['type'] == reqType && (v['status'] == 'available' || v['status'] == null)) {
                  allVehicles.add({
                     ...v,
                     'captainName': driver['name'],
@@ -127,6 +117,7 @@ class _NearbyRentalVehiclesScreenState extends State<NearbyRentalVehiclesScreen>
                     'profileImage': driver['profileImage'],
                     'captainId': driver['_id'],
                     'distance': distance,
+                    'serviceFares': driver['serviceFares'],
                  });
               }
             }
@@ -144,6 +135,23 @@ class _NearbyRentalVehiclesScreenState extends State<NearbyRentalVehiclesScreen>
           _isLoading = false;
         });
       }
+    }
+  }
+
+  Future<void> _updateLocationName(Position position) async {
+    try {
+      final url = Uri.parse('https://nominatim.openstreetmap.org/reverse?lat=${position.latitude}&lon=${position.longitude}&format=json');
+      final geoResponse = await http.get(url, headers: {'User-Agent': 'rider_app_technical_demo'});
+      if (geoResponse.statusCode == 200) {
+        final data = json.decode(geoResponse.body);
+        if (mounted) {
+          setState(() {
+            _currentLocationName = data['display_name']?.split(',').take(2).join(',') ?? "Current Location";
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint("Reverse geocoding failed: $e");
     }
   }
 
@@ -258,9 +266,27 @@ class _NearbyRentalVehiclesScreenState extends State<NearbyRentalVehiclesScreen>
 
   Widget _buildVehicleListItem(dynamic vehicle, int index, double maxWidth) {
     const Color redTaxiColor = Color(0xFFE53935);
-    final String price = widget.serviceType == 'rental' 
-      ? "₹${1500 + (index * 250)}/day" 
-      : "₹${300 + (index * 50)}/hr";
+    final String reqType = (widget.vehicleType == 'Cab') ? 'Car' : widget.vehicleType;
+    
+    // 1. Try vehicle-specific fare first
+    String price = "N/A";
+    if (vehicle['rentalFare'] != null && vehicle['rentalFare'] > 0) {
+      price = "₹${vehicle['rentalFare']}/${vehicle['rentalUnit'] ?? 'hr'}";
+    } else {
+      // 2. Fallback to category fare
+      final List<dynamic> fares = vehicle['serviceFares'] as List? ?? [];
+      final fareData = fares.firstWhere(
+        (f) => f['serviceType'].toString().toLowerCase() == reqType.toLowerCase(),
+        orElse: () => null,
+      );
+
+      if (fareData != null) {
+        price = "₹${fareData['fare']}/${fareData['unit'] ?? (widget.serviceType == 'rental' ? 'day' : 'hr')}";
+      } else {
+        // 3. Last resort dummy
+        price = widget.serviceType == 'rental' ? "₹1500/day" : "₹300/hr";
+      }
+    }
 
     final bool isSmallScreen = maxWidth < 360;
     final double imageWidth = isSmallScreen ? 70 : 90;

@@ -470,17 +470,17 @@ class _ServicesScreenState extends State<ServicesScreen> {
               childAspectRatio: isSmallScreen ? 0.95 : 0.85,
               children: serviceType == 'acting_driver' 
                 ? [
-                    _buildVehicleGridOption(context, Icons.two_wheeler_rounded, 'Bike Driver', '₹150/hr', 'Bike', serviceType),
-                    _buildVehicleGridOption(context, Icons.electric_rickshaw_rounded, 'Auto Driver', '₹200/hr', 'Auto', serviceType),
-                    _buildVehicleGridOption(context, Icons.local_taxi_rounded, 'Car Driver', '₹300/hr', 'Car', serviceType),
-                    _buildVehicleGridOption(context, Icons.local_shipping_rounded, 'Heavy Driver', '₹500/hr', 'Truck', serviceType),
+                    _buildVehicleGridOption(context, Icons.two_wheeler_rounded, 'Bike Driver', 'From ₹150/hr', 'Bike', serviceType),
+                    _buildVehicleGridOption(context, Icons.electric_rickshaw_rounded, 'Auto Driver', 'From ₹200/hr', 'Auto', serviceType),
+                    _buildVehicleGridOption(context, Icons.local_taxi_rounded, 'Car Driver', 'From ₹300/hr', 'Car', serviceType),
+                    _buildVehicleGridOption(context, Icons.local_shipping_rounded, 'Heavy Driver', 'From ₹500/hr', 'Truck', serviceType),
                   ]
                 : [
-                    _buildVehicleGridOption(context, Icons.motorcycle_rounded, 'Bike Rental', '₹400/day', 'Bike', serviceType),
-                    _buildVehicleGridOption(context, Icons.directions_car_rounded, 'Car Rental', '₹1500/day', 'Car', serviceType),
-                    _buildVehicleGridOption(context, Icons.local_taxi_rounded, 'Luxury Cab', '₹2500/day', 'Cab', serviceType),
-                    _buildVehicleGridOption(context, Icons.local_shipping_rounded, 'Truck Rental', '₹5000/day', 'Truck', serviceType),
-                    _buildVehicleGridOption(context, Icons.commute_rounded, 'Intercity', '₹18/km', 'Intercity', serviceType),
+                    _buildVehicleGridOption(context, Icons.motorcycle_rounded, 'Bike Rental', 'From ₹400/day', 'Bike', serviceType),
+                    _buildVehicleGridOption(context, Icons.directions_car_rounded, 'Car Rental', 'From ₹1500/day', 'Car', serviceType),
+                    _buildVehicleGridOption(context, Icons.local_taxi_rounded, 'Luxury Cab', 'From ₹2500/day', 'Cab', serviceType),
+                    _buildVehicleGridOption(context, Icons.local_shipping_rounded, 'Truck Rental', 'From ₹5000/day', 'Truck', serviceType),
+                    _buildVehicleGridOption(context, Icons.commute_rounded, 'Intercity', 'From ₹18/km', 'Intercity', serviceType),
                   ],
             ),
             const SizedBox(height: 16),

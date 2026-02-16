@@ -14,6 +14,15 @@ const captainSchema = new mongoose.Schema({
         enum: ['Car', 'Auto', 'Bike', 'Truck']
     }],
     serviceType: { type: String, enum: ['Car', 'Auto', 'Bike', 'Truck'] },
+    activeRentalTypes: [{
+        type: String,
+        enum: ['Car', 'Auto', 'Bike', 'Truck']
+    }],
+    serviceFares: [{
+        serviceType: { type: String, enum: ['Car', 'Auto', 'Bike', 'Truck'] },
+        fare: { type: Number, default: 0 },
+        unit: { type: String, enum: ['hr', 'day'], default: 'hr' }
+    }],
     profileImage: { type: String },
     dob: { type: Date },
     gender: { type: String, enum: ['male', 'female', 'other'] },
@@ -52,7 +61,9 @@ const captainSchema = new mongoose.Schema({
         fitnessImage: { type: String },
         vehicleFrontImage: { type: String },
         status: { type: String, enum: ['available', 'busy', 'rented'], default: 'available' },
-        isPrimary: { type: Boolean, default: false }
+        isPrimary: { type: Boolean, default: false },
+        rentalFare: { type: Number, default: 0 },
+        rentalUnit: { type: String, enum: ['hr', 'day'], default: 'hr' }
     }],
 
     bankDetails: {
