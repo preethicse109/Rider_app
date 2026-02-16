@@ -1,5 +1,6 @@
 const Ride = require('../models/Ride');
 const Captain = require('../models/Captain');
+const pricingService = require('../services/pricingService');
 
 exports.getAllRides = async (req, res) => {
     try {
@@ -54,6 +55,40 @@ exports.getAllRides = async (req, res) => {
 
         const rides = await Ride.find(finalQuery).populate('rider').limit(20);
         res.json(rides);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+};
+
+exports.getEstimate = async (req, res) => {
+    try {
+        const { distance, duration } = req.query;
+
+        if (!distance || !duration) {
+            return res.status(400).json({ message: 'Distance and duration are required' });
+        }
+
+        // Helper to parse "5.2 km" -> 5.2
+        const parseNum = (str) => {
+            if (typeof str === 'number') return str;
+            return parseFloat(str.replace(/[^\d.]/g, '')) || 0;
+        };
+
+        const distKm = parseNum(distance);
+        const durationMin = parseNum(duration);
+
+        const estimates = {};
+        const vehicleTypes = ['Bike', 'Auto', 'Cab Mini', 'Cab Sedan'];
+
+        vehicleTypes.forEach(type => {
+            estimates[type] = pricingService.calculateFare(type, distKm, durationMin);
+        });
+
+        res.json({
+            distance: distKm,
+            duration: durationMin,
+            estimates
+        });
     } catch (err) {
         res.status(500).json({ message: err.message });
     }

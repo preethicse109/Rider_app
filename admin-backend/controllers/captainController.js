@@ -200,7 +200,7 @@ exports.updateLocation = async (req, res) => {
 // Phase 2: Get Nearby Available Drivers
 exports.getNearbyDrivers = async (req, res) => {
     try {
-        const { longitude, latitude, radius = 5000, vehicleType, serviceType, captainType } = req.query;
+        const { longitude, latitude, radius = 10000, vehicleType, serviceType, captainType } = req.query;
 
         if (!longitude || !latitude) {
             return res.status(400).json({ message: 'Longitude and latitude required' });

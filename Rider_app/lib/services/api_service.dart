@@ -175,4 +175,16 @@ class ApiService {
       throw Exception('Failed to load bookings');
     }
   }
+
+  // --- Fare Estimate API ---
+  static Future<dynamic> getFareEstimate(String distance, String duration) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/rides/estimate?distance=$distance&duration=$duration'),
+    );
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to load fare estimate');
+    }
+  }
 }

@@ -51,6 +51,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   bool _showSuggestions = false;
   bool _isSearchingPickup = true;
   Timer? _debounce;
+  Map<String, dynamic>? _fareEstimates;
 
   @override
   void initState() {
@@ -535,6 +536,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             debugPrint("Map not ready: $e");
           }
           _fetchNearbyCaptains();
+          _fetchFareEstimates();
         }
       }
     } catch (e) {
@@ -568,6 +570,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
              debugPrint("Map not ready: $e");
            }
            _fetchNearbyCaptains();
+           _fetchFareEstimates();
          }
        }
      } catch (e) {
@@ -604,6 +607,37 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       }
     } catch (e) {
       debugPrint("Suggestion Error: $e");
+    }
+  }
+
+  Future<void> _fetchFareEstimates() async {
+    if (_pickupLatLng == null || _destinationLatLng == null) return;
+
+    setState(() => _isLoading = true);
+
+    final double distanceKm = _calculateDistance(
+      _pickupLatLng!.latitude,
+      _pickupLatLng!.longitude,
+      _destinationLatLng!.latitude,
+      _destinationLatLng!.longitude
+    );
+    // Rough estimate of duration: 2.5 min per km + 5 min base
+    final int durationMin = (distanceKm * 2.5).round() + 5;
+
+    try {
+      final response = await ApiService.getFareEstimate(
+        "${distanceKm.toStringAsFixed(1)} km",
+        "$durationMin min"
+      );
+      if (mounted) {
+        setState(() {
+          _fareEstimates = response['estimates'];
+        });
+      }
+    } catch (e) {
+      debugPrint("Fare Estimate Error: $e");
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -873,6 +907,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                           debugPrint("Map not ready: $e");
                         }
                         _fetchNearbyCaptains();
+                        _fetchFareEstimates();
                       },
                     );
                   },
@@ -929,18 +964,43 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                             _buildRideList(
                               scrollController,
                               title: "Normal Ride",
-                              items: const [
-                                RideOption(type: "Bike", etaOrRating: "2 min", price: "₹45", icon: Icons.motorcycle),
-                                RideOption(type: "Auto", etaOrRating: "5 min", price: "₹85", icon: Icons.electric_rickshaw),
-                                RideOption(type: "Cab", etaOrRating: "8 min", price: "₹150", icon: Icons.local_taxi),
+                              items: [
+                                RideOption(
+                                  type: "Bike", 
+                                  etaOrRating: "2 min", 
+                                  price: _fareEstimates != null ? "₹${_fareEstimates!['Bike']['finalFare']}" : "₹45", 
+                                  icon: Icons.motorcycle
+                                ),
+                                RideOption(
+                                  type: "Auto", 
+                                  etaOrRating: "5 min", 
+                                  price: _fareEstimates != null ? "₹${_fareEstimates!['Auto']['finalFare']}" : "₹85", 
+                                  icon: Icons.electric_rickshaw
+                                ),
+                                RideOption(
+                                  type: "Cab", 
+                                  etaOrRating: "8 min", 
+                                  price: _fareEstimates != null ? "₹${_fareEstimates!['Cab Mini']['finalFare']}" : "₹150", 
+                                  icon: Icons.local_taxi
+                                ),
                               ],
                             ),
                             _buildRideList(
                               scrollController,
                               title: "Shared Ride",
-                              items: const [
-                                RideOption(type: "Bike Pool", etaOrRating: "1 seat", price: "₹25", icon: Icons.motorcycle),
-                                RideOption(type: "Cab Pool", etaOrRating: "2 seats", price: "₹60", icon: Icons.local_taxi),
+                              items: [
+                                RideOption(
+                                  type: "Bike Pool", 
+                                  etaOrRating: "1 seat", 
+                                  price: _fareEstimates != null ? "₹${(_fareEstimates!['Bike']['finalFare'] * 0.6).round()}" : "₹25", 
+                                  icon: Icons.motorcycle
+                                ),
+                                RideOption(
+                                  type: "Cab Pool", 
+                                  etaOrRating: "2 seats", 
+                                  price: _fareEstimates != null ? "₹${(_fareEstimates!['Cab Mini']['finalFare'] * 0.7).round()}" : "₹60", 
+                                  icon: Icons.local_taxi
+                                ),
                               ],
                             ),
                             _buildRideList(

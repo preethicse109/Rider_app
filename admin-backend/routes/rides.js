@@ -3,6 +3,7 @@ const router = express.Router();
 const rideController = require('../controllers/rideController');
 
 router.get('/', rideController.getAllRides);
+router.get('/estimate', rideController.getEstimate);
 router.post('/', rideController.createRide);
 router.get('/rider/:riderId', rideController.getRiderRides); // Specific route first
 router.get('/captain/:captainId', rideController.getCaptainRides);
