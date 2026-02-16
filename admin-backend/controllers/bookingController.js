@@ -101,13 +101,17 @@ exports.getBookingsByCaptain = async (req, res) => {
 exports.updateBookingStatus = async (req, res) => {
     try {
         const { id } = req.params;
-        const { status } = req.body;
+        const { status, captain } = req.body;
+        const updateData = {};
+
+        if (status) updateData.status = status;
+        if (captain) updateData.captain = captain;
 
         const updatedBooking = await Booking.findByIdAndUpdate(
             id,
-            { status },
+            updateData,
             { new: true }
-        );
+        ).populate('rider').populate('captain');
 
         if (!updatedBooking) {
             return res.status(404).json({ message: 'Booking not found' });
