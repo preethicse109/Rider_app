@@ -13,7 +13,8 @@ const captainSchema = new mongoose.Schema({
         type: String,
         enum: ['Car', 'Auto', 'Bike', 'Truck']
     }],
-    serviceType: { type: String, enum: ['Car', 'Auto', 'Bike', 'Truck'] },
+    serviceType: { type: String, enum: ['Car', 'Auto', 'Bike', 'Truck', ''] },
+    activeRoleMode: { type: String, enum: ['pure', 'self', ''] },
     activeRentalTypes: [{
         type: String,
         enum: ['Car', 'Auto', 'Bike', 'Truck']

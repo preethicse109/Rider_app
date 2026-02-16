@@ -69,7 +69,7 @@ exports.updateCaptain = async (req, res) => {
 
         // Prevent overwriting with null/empty values (except for service type clearing)
         Object.keys(updateData).forEach(key => {
-            if (key !== 'serviceType' && (updateData[key] === null || updateData[key] === '')) {
+            if (key !== 'serviceType' && key !== 'activeRoleMode' && (updateData[key] === null || updateData[key] === '')) {
                 delete updateData[key];
             }
         });

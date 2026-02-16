@@ -168,7 +168,7 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
                        ),
                        const SizedBox(width: 8),
                        Text(ride['rider']?['name'] ?? 'Unknown', style: const TextStyle(fontWeight: FontWeight.bold)),
-                       if (ride['rider']?['phone'] != null)
+                       if (ride['rider']?['phone'] != null && (status == 'accepted' || status == 'on_trip' || status == 'arrived'))
                          IconButton(
                            onPressed: () => _makePhoneCall(ride['rider']['phone']),
                            icon: const Icon(Icons.call, size: 16, color: Colors.green),

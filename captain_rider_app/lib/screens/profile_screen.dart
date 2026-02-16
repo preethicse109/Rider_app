@@ -88,7 +88,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           if (captain == null) return const Center(child: CircularProgressIndicator());
 
           final List<dynamic> vehicles = captain['vehicles'] ?? [];
-          final bool isRental = (captain['captainTypes'] ?? []).contains('rental_only') || (captain['captainTypes'] ?? []).contains('acting_driver_self_vehicle');
+          final List<String> types = List<String>.from(captain['captainTypes'] ?? []);
+          final bool isRental = types.contains('rental_only');
           
           final String upiId = '${captain['phone']}@fetchride';
           final String upiData = 'upi://pay?pa=$upiId&pn=${captain['name']}&mc=0000&mode=02&purpose=00';
@@ -148,7 +149,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 children: [
                                   Text(captain['name'] ?? 'Captain', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
                                   Text(captain['phone'] ?? '', style: const TextStyle(color: AppColors.textSecondary)),
-                                  const SizedBox(height: 8),
+                                  const SizedBox(height: 12),
+                                  _buildCaptainRoles(captain),
+                                  const SizedBox(height: 12),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                     decoration: BoxDecoration(color: Colors.amber.withOpacity(0.1), borderRadius: BorderRadius.circular(20)),
@@ -271,41 +274,100 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   // 4. Business Management (Pricing & Assets)
                   _buildSectionHeader('Business Controls'),
                   const SizedBox(height: 12),
-                  Container(
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
-                    child: Column(
-                      children: [
-                        if ((captain['captainTypes'] ?? []).contains('acting_driver') || (captain['captainTypes'] ?? []).contains('acting_driver_self_vehicle'))
-                          _buildOptionTile(
-                            Icons.person_pin_rounded, 
-                            'Acting Driver Pricing', 
-                            'Manage your personal driving rates', 
-                            () => _showPricingHub(context, provider, captain, false, showActing: true),
-                            tileColor: AppColors.primary.withOpacity(0.03),
-                          ),
-                        if (isRental) ...[
-                          if ((captain['captainTypes'] ?? []).contains('acting_driver')) const Divider(height: 1),
-                          _buildOptionTile(
-                            Icons.car_rental_rounded, 
-                            'Rental Service Pricing', 
-                            'Manage your vehicle rental rates', 
-                            () => _showPricingHub(context, provider, captain, true, showRental: true),
-                            tileColor: Colors.blue.withOpacity(0.03),
-                          ),
-                        ],
-                        if (!isActingDriverPure(captain)) ...[
-                           const Divider(height: 1),
-                           _buildOptionTile(
-                             Icons.directions_car_filled_rounded, 
-                             'My Vehicles', 
-                             'View and update your registered vehicles', 
-                             () => _showFleetHub(context, provider, isRental),
-                             tileColor: Colors.orange.withOpacity(0.03),
-                           ),
-                        ],
-                      ],
+                  
+                  // Role Toggle Section: Acting Driver (Pure)
+                  if ((captain['captainTypes'] ?? []).contains('acting_driver')) ...[
+                    Container(
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+                      child: _buildOptionTile(
+                        Icons.person_pin_rounded, 
+                        'Acting Driver Pricing', 
+                        'Manage your personal driving rates', 
+                        () => _showPricingHub(context, provider, captain, false, showActing: true),
+                        tileColor: AppColors.primary.withOpacity(0.03),
+                        showSwitch: true,
+                        // ON if serviceType is set AND we are NOT prioritizing self-vehicle
+                        switchValue: (captain['serviceType'] != null && captain['serviceType'].toString().isNotEmpty) && 
+                                     (!types.contains('acting_driver_self_vehicle') || (captain['activeRoleMode'] == 'pure')),
+                        onToggle: (val) {
+                          if (val) {
+                            final String targetType = (captain['serviceType']?.toString().isNotEmpty == true) ? captain['serviceType'] : 'Car';
+                            _handleServiceSwitchOptimistic(provider, targetType, mode: 'pure');
+                            _showPricingHub(context, provider, captain, false, showActing: true);
+                          } else {
+                            _handleServiceSwitchOptimistic(provider, '', mode: '');
+                          }
+                        },
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                  ],
+
+                  // Role Toggle Section: Rental Services
+                  if (isRental) ...[
+                    Container(
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+                      child: _buildOptionTile(
+                        Icons.car_rental_rounded, 
+                        'Rental Service Pricing', 
+                        'Manage your vehicle rental rates', 
+                        () => _showPricingHub(context, provider, captain, true, showRental: true),
+                        tileColor: Colors.blue.withOpacity(0.03),
+                        showSwitch: true,
+                        switchValue: (captain['activeRentalTypes'] ?? []).isNotEmpty,
+                        onToggle: (val) {
+                          if (!val) {
+                            _handleRentalToggleOptimistic(provider, '', false, all: true);
+                          } else {
+                            _showPricingHub(context, provider, captain, true, showRental: true);
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
+                  // Role Toggle Section: Acting Driver with Own Vehicle
+                  if (types.contains('acting_driver_self_vehicle')) ...[
+                    Container(
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+                      child: _buildOptionTile(
+                        Icons.drive_eta_rounded, 
+                        'Own Vehicle Services', 
+                        'Manage your own vehicle services', 
+                        () => _showPricingHub(context, provider, captain, false, showSelfVehicle: true),
+                        tileColor: Colors.green.withOpacity(0.03),
+                        showSwitch: true,
+                        // ON if serviceType is set AND we ARE in self-vehicle mode
+                        switchValue: (captain['serviceType'] != null && captain['serviceType'].toString().isNotEmpty) && 
+                                     (types.contains('acting_driver_self_vehicle') && (captain['activeRoleMode'] != 'pure')),
+                        onToggle: (val) {
+                          if (val) {
+                            final String targetType = (captain['serviceType']?.toString().isNotEmpty == true) ? captain['serviceType'] : 'Car';
+                            _handleServiceSwitchOptimistic(provider, targetType, mode: 'self');
+                            _showPricingHub(context, provider, captain, false, showSelfVehicle: true);
+                          } else {
+                            _handleServiceSwitchOptimistic(provider, '', mode: '');
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
+                  // Assets Section: My Vehicles
+                  if (!isActingDriverPure(captain)) ...[
+                    Container(
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+                      child: _buildOptionTile(
+                        Icons.directions_car_filled_rounded, 
+                        'My Vehicles', 
+                        'View and update your registered vehicles', 
+                        () => _showFleetHub(context, provider, isRental),
+                        tileColor: Colors.orange.withOpacity(0.03),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 24),
 
 
@@ -384,14 +446,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildOptionTile(IconData icon, String title, String subtitle, VoidCallback onTap, {bool isDestructive = false, Color? tileColor}) {
+  Widget _buildOptionTile(IconData icon, String title, String subtitle, VoidCallback onTap, {bool isDestructive = false, Color? tileColor, bool showSwitch = false, bool switchValue = false, ValueChanged<bool>? onToggle}) {
     return ListTile(
       tileColor: tileColor,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       leading: Icon(icon, color: isDestructive ? AppColors.error : AppColors.primary),
-      title: Text(title, style: TextStyle(color: isDestructive ? AppColors.error : AppColors.textPrimary, fontWeight: FontWeight.w700)),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-      trailing: const Icon(Icons.chevron_right, size: 20, color: Colors.grey),
+      title: Text(title, style: TextStyle(color: isDestructive ? AppColors.error : AppColors.textPrimary, fontWeight: FontWeight.w700, fontSize: 14)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)),
+      trailing: showSwitch 
+        ? Transform.scale(
+            scale: 0.8,
+            child: Switch(
+              value: switchValue,
+              onChanged: onToggle,
+              activeColor: AppColors.primary,
+              activeTrackColor: AppColors.primary.withOpacity(0.3),
+            ),
+          )
+        : const Icon(Icons.chevron_right, size: 20, color: Colors.grey),
       onTap: onTap,
     );
   }
@@ -504,7 +576,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  void _showPricingHub(BuildContext context, CaptainProvider provider, Map<String, dynamic> captainSnapshot, bool isRental, {bool showActing = false, bool showRental = false}) {
+  void _showPricingHub(BuildContext context, CaptainProvider provider, Map<String, dynamic> captainSnapshot, bool isRental, {bool showActing = false, bool showRental = false, bool showSelfVehicle = false}) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -524,12 +596,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))),
                 const SizedBox(height: 20),
                 Text(
-                  showActing ? 'Acting Driver Rates' : 'Rental Service Rates', 
+                  showSelfVehicle ? 'Own Vehicle Services' : (showActing ? 'Acting Driver Rates' : 'Rental Service Rates'), 
                   style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  showActing ? 'Set your personal charges per hour/day' : 'Set your vehicle rental charges', 
+                  showSelfVehicle ? 'Toggle services for your own vehicle' : (showActing ? 'Set your personal charges per hour/day' : 'Set your vehicle rental charges'), 
                   style: const TextStyle(color: Colors.grey, fontSize: 13)
                 ),
                 const SizedBox(height: 20),
@@ -574,6 +646,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                           const SizedBox(height: 24),
                         ],
+                        if (showSelfVehicle) ...[
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+                            child: Column(
+                              children: [
+                                _buildServiceItem(context, provider, captain, 'Car', Icons.directions_car, isSelfMode: true),
+                                const Divider(),
+                                _buildServiceItem(context, provider, captain, 'Bike', Icons.two_wheeler, isSelfMode: true),
+                                const Divider(),
+                                _buildServiceItem(context, provider, captain, 'Truck', Icons.local_shipping, isSelfMode: true),
+                                const Divider(),
+                                _buildServiceItem(context, provider, captain, 'Auto', Icons.local_taxi, isSelfMode: true),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                        ],
                       ],
                     ),
                   ),
@@ -586,7 +676,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildServiceItem(BuildContext context, CaptainProvider provider, Map<String, dynamic> captain, String type, IconData icon, {bool isRentalMode = false}) {
+  Widget _buildServiceItem(BuildContext context, CaptainProvider provider, Map<String, dynamic> captain, String type, IconData icon, {bool isRentalMode = false, bool isSelfMode = false}) {
     final List<dynamic> registeredRaw = captain['registeredServiceTypes'] ?? [];
     final Set<String> registered = registeredRaw.map((e) => e.toString()).toSet();
     if (captain['serviceType'] != null) registered.add(captain['serviceType'].toString());
@@ -597,7 +687,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final List<dynamic> carVehicles = type.toLowerCase() == 'car' ? typeVehicles : vehicles.where((v) => (v['type'] ?? '').toString().toLowerCase() == 'car' || (v['type'] ?? '').toString().toLowerCase() == 'cab').toList();
 
     bool isRegistered = registered.contains(type);
-    if (isRentalMode && typeVehicles.isNotEmpty) isRegistered = true;
+    if ((isRentalMode || isSelfMode) && typeVehicles.isNotEmpty) isRegistered = true;
 
     final List<dynamic> activeRental = captain['activeRentalTypes'] ?? [];
     final bool isActiveActing = !isRentalMode && (captain['serviceType'] == type || captain['serviceType'] == (type == 'Car' ? 'Cab' : type));
@@ -681,7 +771,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               fontWeight: FontWeight.w500,
                             ),
                           ),
-                        if ((isRegistered || isAnyActive) && !isCarRental) ...[
+                        if ((isRegistered || isAnyActive) && !isCarRental && !isSelfMode) ...[
                           const SizedBox(width: 8),
                           _buildFareBadge(captain, type, isRental: isRentalMode),
                         ],
@@ -692,7 +782,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               const SizedBox(width: 12),
               if (isRegistered) ...[
-                if (!isCarRental)
+                if (!isCarRental && !isSelfMode)
                   IconButton(
                     onPressed: () => _handleEditFare(provider, type),
                     icon: const Icon(Icons.edit_note_rounded, size: 26),
@@ -707,9 +797,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     value: isAnyActive,
                     onChanged: (value) {
                       if (isRentalMode) {
-                        _handleRentalToggle(provider, type, value);
+                        _handleRentalToggleOptimistic(provider, type, value);
                       } else {
-                        _handleServiceSwitch(provider, value ? type : '');
+                        _handleServiceSwitchOptimistic(provider, value ? type : '', mode: isSelfMode ? 'self' : 'pure');
                       }
                     },
                     activeColor: Colors.white,
@@ -1128,20 +1218,126 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<void> _handleServiceSwitch(CaptainProvider provider, String type) async {
+  // --- Optimistic Handlers for Better Speed ---
+
+  Future<void> _handleServiceSwitchOptimistic(CaptainProvider provider, String type, {String? mode}) async {
+    final oldData = Map<String, dynamic>.from(provider.captain!);
     try {
-      showDialog(context: context, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
-      
-      final updatedData = await ApiService.updateCaptainStatus(provider.captain!['_id'], {'serviceType': type});
+      // 1. Optimistic Update
+      provider.optimisticUpdate({
+        'serviceType': type,
+        if (mode != null) 'activeRoleMode': mode,
+        'isOnline': type.isNotEmpty
+      });
+
+      // 2. API Call in background
+      final updatedData = await ApiService.updateCaptainStatus(provider.captain!['_id'], {
+        'serviceType': type,
+        if (mode != null) 'activeRoleMode': mode,
+        'isOnline': type.isNotEmpty
+      });
       await provider.updateCaptainData(updatedData);
       
       if (mounted) {
-        Navigator.pop(context); // Dismiss loading
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(type.isEmpty ? 'Acting service turned off' : 'Switched to acting driver for $type')));
+        String msg = 'Service updated';
+        if (type.isEmpty) {
+          msg = 'You are now Offline';
+        } else {
+          if (mode == 'pure') {
+            msg = 'Acting Driver Mode Active ($type)';
+          } else if (mode == 'self') {
+            msg = 'Own Vehicle Mode Active ($type)';
+          } else {
+            msg = 'Switched to $type successfully';
+          }
+        }
+        
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(msg),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: type.isEmpty ? Colors.grey[800] : AppColors.primary,
+            duration: const Duration(seconds: 2),
+          )
+        );
       }
     } catch (e) {
-      if (mounted) Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to switch: $e')));
+      // Revert on error
+      provider.updateCaptainData(oldData);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to switch: $e')));
+    }
+  }
+
+  Future<void> _handleRentalToggleOptimistic(CaptainProvider provider, String type, bool value, {bool all = false}) async {
+    final oldData = Map<String, dynamic>.from(provider.captain!);
+    try {
+      final List<dynamic> currentActive = List.from(provider.captain!['activeRentalTypes'] ?? []);
+      if (all) {
+        currentActive.clear();
+      } else {
+        if (value) {
+          if (!currentActive.contains(type)) currentActive.add(type);
+        } else {
+          currentActive.remove(type);
+        }
+      }
+
+      // 1. Optimistic Update
+      provider.optimisticUpdate({'activeRentalTypes': currentActive});
+
+      // 2. API Call
+      final updatedData = await ApiService.updateCaptainStatus(provider.captain!['_id'], {'activeRentalTypes': currentActive});
+      await provider.updateCaptainData(updatedData);
+
+      if (mounted) {
+        String msg = all ? 'All rental services disabled' : 'Rental for $type ${value ? 'enabled' : 'disabled'}';
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(msg),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Colors.blue,
+            duration: const Duration(seconds: 2),
+          )
+        );
+      }
+    } catch (e) {
+      provider.updateCaptainData(oldData);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Update failed: $e')));
+    }
+  }
+
+  Future<void> _handleVehicleStatusToggleOptimistic(CaptainProvider provider, Map<String, dynamic> vehicle, bool isAvailable) async {
+    final oldData = Map<String, dynamic>.from(provider.captain!);
+    try {
+      final List<dynamic> vehicles = List.from(provider.captain!['vehicles'] ?? []);
+      final int index = vehicles.indexWhere((v) => v['_id'] == vehicle['_id']);
+      if (index != -1) {
+        vehicles[index] = {...vehicles[index], 'status': isAvailable ? 'available' : 'busy'};
+      }
+
+      // 1. Optimistic Update
+      provider.optimisticUpdate({'vehicles': vehicles});
+
+      // 2. API Call
+      final updatedData = await ApiService.updateCaptainStatus(provider.captain!['_id'], {'vehicles': vehicles});
+      await provider.updateCaptainData(updatedData);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${vehicle['model']} is now ${isAvailable ? 'Available' : 'Busy'}'),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: isAvailable ? Colors.green : Colors.orange,
+            duration: const Duration(seconds: 2),
+          )
+        );
+      }
+    } catch (e) {
+      provider.updateCaptainData(oldData);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Status update failed: $e')));
     }
   }
 
@@ -1296,5 +1492,76 @@ class _ProfileScreenState extends State<ProfileScreen> {
       debugPrint("Profile image error: $e");
       return const NetworkImage('https://cdn-icons-png.flaticon.com/512/3135/3135715.png');
     }
+  }
+  Widget _buildCaptainRoles(Map<String, dynamic> captain) {
+    final List<dynamic> types = captain['captainTypes'] ?? [];
+    final List<dynamic> vehicles = captain['vehicles'] ?? [];
+    final String? serviceType = captain['serviceType']?.toString().isNotEmpty == true ? captain['serviceType'].toString() : null;
+    final String? activeRoleMode = captain['activeRoleMode']?.toString().isNotEmpty == true ? captain['activeRoleMode'].toString() : null;
+    final List<dynamic> activeRentals = captain['activeRentalTypes'] ?? [];
+    
+    List<Widget> badges = [];
+
+    // 1. Active Status Badge (Most Important)
+    if (serviceType != null || activeRentals.isNotEmpty) {
+      String activeLabel = 'ACTIVE';
+      if (activeRoleMode == 'pure') activeLabel = 'ACTING';
+      else if (activeRoleMode == 'self') activeLabel = 'OWN VEHICLE';
+      else if (activeRentals.isNotEmpty) activeLabel = 'RENTAL';
+
+      badges.add(_roleBadge(
+        '$activeLabel: ${serviceType ?? activeRentals.join(', ')}', 
+        AppColors.primary, 
+        Icons.verified_rounded
+      ));
+    } else {
+      badges.add(_roleBadge('OFFLINE', Colors.grey, Icons.power_settings_new_rounded));
+    }
+
+    // 2. Registered Role Badges (Secondary)
+    if (types.contains('acting_driver')) {
+      badges.add(_roleBadge('Acting Driver', Colors.purple.withOpacity(0.8), Icons.person_pin_circle_outlined));
+    }
+    if (types.contains('acting_driver_self_vehicle')) {
+      badges.add(_roleBadge('Own Vehicle', Colors.teal.withOpacity(0.8), Icons.drive_eta));
+    }
+    if (types.contains('rental_only')) {
+      badges.add(_roleBadge('Fleet Provider', Colors.orange.withOpacity(0.8), Icons.car_rental));
+    }
+
+    if (badges.isEmpty) return const SizedBox();
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: badges,
+    );
+  }
+
+  Widget _roleBadge(String label, Color color, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.3), width: 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: color, size: 14),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.2,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

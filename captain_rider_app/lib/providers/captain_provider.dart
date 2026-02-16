@@ -70,6 +70,18 @@ class CaptainProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  // Optimistic update to make UI feel instant
+  void optimisticUpdate(Map<String, dynamic> partialData) {
+    if (_captain != null) {
+      _captain = {..._captain!, ...partialData};
+      notifyListeners();
+    }
+  }
+
+  void emitUpdate() {
+    notifyListeners();
+  }
+
   Map<String, dynamic> _stripImages(Map<String, dynamic> data) {
     final Map<String, dynamic> clone = Map<String, dynamic>.from(data);
     

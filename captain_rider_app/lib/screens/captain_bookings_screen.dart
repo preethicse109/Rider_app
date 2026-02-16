@@ -199,7 +199,7 @@ class _CaptainBookingsScreenState extends State<CaptainBookingsScreen> {
                                 ],
                               ),
                             ),
-                            if (rider?['phone'] != null)
+                            if (rider?['phone'] != null && status == 'confirmed')
                               IconButton(
                                 onPressed: () => _makePhoneCall(rider['phone']),
                                 icon: const Icon(Icons.call, color: Colors.green, size: 20),

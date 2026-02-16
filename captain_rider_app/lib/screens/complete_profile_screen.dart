@@ -65,7 +65,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   String? _remoteBank;
   String _serviceType = 'Car'; // Default for acting_driver
   final _fareController = TextEditingController();
-  String _fareUnit = 'hr'; // 'hr' or 'day'
+  String _fareUnit = 'hr'; // 'hr' or 'day' - will be updated based on captain type
 
   final ImagePicker _picker = ImagePicker();
 
@@ -86,6 +86,13 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         try {
           final freshData = await ApiService.getCaptainProfile(provider.captain!['_id']);
           await provider.updateCaptainData(freshData);
+          
+          // Set default fare unit based on captain type
+          final types = List<String>.from(freshData['captainTypes'] ?? []);
+          if (types.contains('rental_only')) {
+            _fareUnit = 'day'; // Rental captains default to daily pricing
+          }
+          
           _prefillData(); 
         } catch (e) {
           debugPrint("Error fetching fresh profile data: $e");
@@ -103,6 +110,8 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   void _prefillData() {
     final captain = Provider.of<CaptainProvider>(context, listen: false).captain;
     if (captain != null) {
+      final types = List<String>.from(captain['captainTypes'] ?? []);
+      
       _nameController.text = captain['name'] ?? '';
       _dobController.text = (captain['dob'] ?? '').toString().split('T')[0];
       _bloodGroupController.text = captain['bloodGroup'] ?? '';
@@ -143,19 +152,31 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       _addedVehicles.clear();
       _addedVehicles.add(VehicleData());
       
-      if (captain['serviceType'] != null) {
+      // Prefill service type and fare for acting drivers
+      if (types.contains('acting_driver') && captain['serviceType'] != null) {
         String srv = captain['serviceType'].toString();
         _serviceType = (srv == 'Cab' || srv == 'car') ? 'Car' : srv;
-
-        // Prefill fare for current service type
-        final List<dynamic> fares = captain['serviceFares'] ?? [];
-        final serviceFare = fares.firstWhere(
-          (f) => f['serviceType'] == _serviceType,
-          orElse: () => null,
-        );
-        if (serviceFare != null) {
-          _fareController.text = (serviceFare['fare'] ?? '').toString();
-          _fareUnit = serviceFare['unit'] ?? 'hr';
+      }
+      
+      // Prefill fare for both acting drivers and rental captains
+      final List<dynamic> fares = captain['serviceFares'] ?? [];
+      if (fares.isNotEmpty) {
+        // For acting drivers, find fare by service type
+        if (types.contains('acting_driver') && _serviceType.isNotEmpty) {
+          final serviceFare = fares.firstWhere(
+            (f) => f['serviceType'] == _serviceType,
+            orElse: () => null,
+          );
+          if (serviceFare != null) {
+            _fareController.text = (serviceFare['fare'] ?? '').toString();
+            _fareUnit = serviceFare['unit'] ?? 'hr';
+          }
+        }
+        // For rental captains, just use the first fare (they only have one rate)
+        else if (types.contains('rental_only')) {
+          final firstFare = fares.first;
+          _fareController.text = (firstFare['fare'] ?? '').toString();
+          _fareUnit = firstFare['unit'] ?? 'day';
         }
       }
       
@@ -281,10 +302,18 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           return false;
         }
         break;
-      case 3: // Service Type (Acting Driver)
-        if (_serviceType.isEmpty) {
-           _serviceType = 'Car'; // Default
+      case 3: // Service Type and Fare (Acting Driver and Rental Captains)
+        final captain = Provider.of<CaptainProvider>(context, listen: false).captain;
+        final types = List<String>.from(captain?['captainTypes'] ?? []);
+        
+        // For acting drivers: require service type selection
+        if (types.contains('acting_driver')) {
+          if (_serviceType.isEmpty) {
+             _serviceType = 'Car'; // Default
+          }
         }
+        
+        // For both acting drivers and rental captains: require fare
         if (_fareController.text.isEmpty) {
           _showError('Please enter your fare amount');
           return false;
@@ -436,12 +465,25 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         for (var f in existingFares) f['serviceType'].toString(): f
       };
       
-      // Update or add current service fare
-      faresMap[_serviceType] = {
-        'serviceType': _serviceType,
-        'fare': double.tryParse(_fareController.text) ?? 0,
-        'unit': _fareUnit
-      };
+      // Handle fare submission based on captain type
+      final types = List<String>.from(captain?['captainTypes'] ?? []);
+      
+      if (types.contains('acting_driver') && _serviceType.isNotEmpty) {
+        // For acting drivers: update fare for selected service type
+        faresMap[_serviceType] = {
+          'serviceType': _serviceType,
+          'fare': double.tryParse(_fareController.text) ?? 0,
+          'unit': _fareUnit
+        };
+      } else if (types.contains('rental_only')) {
+        // For rental captains: update with a generic service type or use first existing
+        String fareKey = existingFares.isNotEmpty ? existingFares.first['serviceType'].toString() : 'rental';
+        faresMap[fareKey] = {
+          'serviceType': fareKey,
+          'fare': double.tryParse(_fareController.text) ?? 0,
+          'unit': _fareUnit
+        };
+      }
       
       final List<Map<String, dynamic>> finalServiceFares = faresMap.values.map((e) => Map<String, dynamic>.from(e)).toList();
 
@@ -465,8 +507,14 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       }
 
       // Determine correct serviceType based on role
-      // We use the manually selected _serviceType from Step 3 (now visible to all drivers)
-      String finalServiceType = _serviceType;
+      String finalServiceType;
+      if (types.contains('acting_driver')) {
+        // For acting drivers: use the manually selected service type from Step 3
+        finalServiceType = _serviceType.isNotEmpty ? _serviceType : 'Car';
+      } else {
+        // For rental captains and others: keep existing service type or default
+        finalServiceType = captain?['serviceType']?.toString() ?? 'Car';
+      }
 
       final updateData = {
         'name': _nameController.text,
@@ -564,8 +612,8 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     List<int> steps = [0, 1, 2]; // Personal (0), Contacts (1), Legal (2)
     
 
-    // Step 3: Service Type (For all Acting Driver roles)
-    if (types.contains('acting_driver') || types.contains('acting_driver_self_vehicle')) {
+    // Step 3: Service Type and Fare (ONLY for Pure Acting Driver and Rental Captains)
+    if (types.contains('acting_driver') || types.contains('rental_only')) {
       steps.add(3);
     }
 
@@ -623,6 +671,11 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   }
 
   Widget _stepServiceType() {
+    final captain = Provider.of<CaptainProvider>(context, listen: false).captain;
+    final types = List<String>.from(captain?['captainTypes'] ?? []);
+    final bool isActingDriver = types.contains('acting_driver');
+    final bool isRentalOnly = types.contains('rental_only');
+    
     final List<Map<String, dynamic>> options = [
       {'label': 'Bike', 'value': 'Bike', 'icon': Icons.two_wheeler_rounded, 'desc': 'Two-Wheeler Expert'},
       {'label': 'Auto', 'value': 'Auto', 'icon': Icons.electric_rickshaw_rounded, 'desc': 'Rickshaw Specialist'},
@@ -633,79 +686,90 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Service Category', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+        Text(
+          isRentalOnly ? 'Rental Pricing' : 'Service Category',
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 8),
-        const Text(
-          'Switch between vehicle categories to appear in different rider searches.',
-          style: TextStyle(color: Colors.grey, fontSize: 14),
+        Text(
+          isRentalOnly 
+            ? 'Set your daily rental rates for your vehicles.'
+            : 'Switch between vehicle categories to appear in different rider searches.',
+          style: const TextStyle(color: Colors.grey, fontSize: 14),
         ),
         const SizedBox(height: 32),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 16,
-            childAspectRatio: 1.1,
-          ),
-          itemCount: options.length,
-          itemBuilder: (context, index) {
-            final option = options[index];
-            final bool isSelected = _serviceType == option['value'];
+        
+        // Show service type selection ONLY for acting drivers
+        if (isActingDriver) ...[
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 16,
+              mainAxisSpacing: 16,
+              childAspectRatio: 1.1,
+            ),
+            itemCount: options.length,
+            itemBuilder: (context, index) {
+              final option = options[index];
+              final bool isSelected = _serviceType == option['value'];
 
-            return GestureDetector(
-              onTap: () => setState(() => _serviceType = option['value']),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                decoration: BoxDecoration(
-                  color: isSelected ? AppColors.primary.withOpacity(0.05) : Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: isSelected ? AppColors.primary : Colors.grey.shade200,
-                    width: isSelected ? 2 : 1,
+              return GestureDetector(
+                onTap: () => setState(() => _serviceType = option['value']),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  decoration: BoxDecoration(
+                    color: isSelected ? AppColors.primary.withOpacity(0.05) : Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isSelected ? AppColors.primary : Colors.grey.shade200,
+                      width: isSelected ? 2 : 1,
+                    ),
+                    boxShadow: isSelected ? [
+                      BoxShadow(
+                        color: AppColors.primary.withOpacity(0.1),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      )
+                    ] : [],
                   ),
-                  boxShadow: isSelected ? [
-                    BoxShadow(
-                      color: AppColors.primary.withOpacity(0.1),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    )
-                  ] : [],
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      option['icon'],
-                      size: 40,
-                      color: isSelected ? AppColors.primary : Colors.grey.shade400,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      option['label'],
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: isSelected ? AppColors.primary : AppColors.textPrimary,
-                        fontSize: 15,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        option['icon'],
+                        size: 40,
+                        color: isSelected ? AppColors.primary : Colors.grey.shade400,
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      option['desc'],
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: Colors.grey.shade500,
+                      const SizedBox(height: 12),
+                      Text(
+                        option['label'],
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: isSelected ? AppColors.primary : AppColors.textPrimary,
+                          fontSize: 15,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        option['desc'],
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: Colors.grey.shade500,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
-        ),
-        if (_serviceType.isNotEmpty) ...[
+              );
+            },
+          ),
+        ],
+        
+        // Show fare section for both acting drivers and rental captains
+        if ((isActingDriver && _serviceType.isNotEmpty) || isRentalOnly) ...[
           const SizedBox(height: 32),
           const Text('Fare Amount', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
@@ -740,11 +804,13 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
                       value: _fareUnit,
-                      items: const [
-                        DropdownMenuItem(value: 'hr', child: Text('/ Hour')),
-                        DropdownMenuItem(value: 'day', child: Text('/ Day')),
-                      ],
-                      onChanged: (val) => setState(() => _fareUnit = val!),
+                      items: isRentalOnly 
+                        ? const [DropdownMenuItem(value: 'day', child: Text('/ Day'))]
+                        : const [
+                            DropdownMenuItem(value: 'hr', child: Text('/ Hour')),
+                            DropdownMenuItem(value: 'day', child: Text('/ Day')),
+                          ],
+                      onChanged: isRentalOnly ? null : (val) => setState(() => _fareUnit = val!),
                     ),
                   ),
                 ),
@@ -753,7 +819,8 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           ),
         ],
         const SizedBox(height: 32),
-        if (_serviceType.isNotEmpty)
+        // Show info container for acting drivers (with service type) or rental captains
+        if ((isActingDriver && _serviceType.isNotEmpty) || isRentalOnly)
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -766,7 +833,9 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'You are currently set as a ${_serviceType.toUpperCase()} specialist. Riders will find you under this category.',
+                    isRentalOnly 
+                      ? 'Your rental fleet will be available for daily rentals at the rates you set.'
+                      : 'You are currently set as a ${_serviceType.toUpperCase()} specialist. Riders will find you under this category.',
                     style: TextStyle(color: Colors.blue.shade900, fontSize: 12, fontWeight: FontWeight.w500),
                   ),
                 ),
