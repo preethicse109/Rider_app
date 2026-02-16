@@ -1,12 +1,21 @@
 const mongoose = require('mongoose');
 const dotenv = require('dotenv');
+const dns = require('dns');
+
+// Set DNS server to Google Public DNS to bypass local resolver issues
+dns.setServers(['8.8.8.8', '8.8.4.4']);
+
 const Captain = require('./models/Captain');
 
 dotenv.config();
 
 async function checkDatabase() {
     try {
-        await mongoose.connect(process.env.MONGODB_URI);
+        // Try connecting with explicit options to force IPv4 and timeout settings
+        console.log('Attempting to connect with specific options...');
+        await mongoose.connect(process.env.MONGODB_URI, {
+            serverSelectionTimeoutMS: 5000
+        });
         console.log('Using URI:', process.env.MONGODB_URI);
         console.log('Database Name:', mongoose.connection.db.databaseName);
 
