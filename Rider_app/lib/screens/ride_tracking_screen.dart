@@ -32,6 +32,7 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> with TickerProv
   bool _isNetworkLagging = false;
   Timer? _networkCheckTimer;
   bool _isFollowingCaptain = true;
+  bool _isStatusUpdating = false;
 
   // Animation controllers
   late AnimationController _pulseController;
@@ -98,11 +99,13 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> with TickerProv
 
   void _startPolling() {
     _fetchRideStatus(); 
-    _pollTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    _pollTimer = Timer.periodic(const Duration(milliseconds: 800), (timer) {
       _fetchRideStatus();
     });
   }
   Future<void> _fetchRideStatus() async {
+    if (_isStatusUpdating) return;
+    _isStatusUpdating = true;
     try {
       final ride = await ApiService.getRide(widget.rideId);
       if (!mounted) return;
@@ -110,10 +113,13 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> with TickerProv
       final oldStatus = _rideData?['status'];
       final newStatus = ride['status'];
 
-      setState(() {
-        _rideData = ride;
-        _isLoading = false;
-      });
+      // Optimistic UI/Fast reflection: update state only if changed
+      if (newStatus != oldStatus || ride['captain']?['location'] != _rideData?['captain']?['location']) {
+        setState(() {
+          _rideData = ride;
+          _isLoading = false;
+        });
+      }
 
       // Handle Route Updates
       final captain = ride['captain'];
@@ -136,11 +142,16 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> with TickerProv
         _lastStatus = newStatus ?? '';
       }
 
-      if (newStatus == 'completed' && oldStatus != 'completed') {
-        _showReviewDialog();
+      if (newStatus == 'completed') {
+        _pollTimer?.cancel();
+        if (oldStatus != 'completed') {
+          _showReviewDialog();
+        }
       }
     } catch (e) {
       debugPrint("Error fetching ride status: $e");
+    } finally {
+      _isStatusUpdating = false;
     }
   }
 
@@ -755,15 +766,17 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> with TickerProv
                    width: double.infinity,
                    height: 55,
                    child: ElevatedButton(
-                    onPressed: () async {
-                       await ApiService.updateRide(widget.rideId, {
-                          'rating': selectedRating,
-                          'review': reviewController.text,
-                       });
-                       if (context.mounted) {
-                         Navigator.pop(ctx);
-                         Navigator.pop(context); // Go back home
-                       }
+                    onPressed: () {
+                       // OPTIMISTIC CLOSING: Exit instantly
+                       final r = selectedRating;
+                       final t = reviewController.text;
+                       Navigator.pop(ctx);
+                       Navigator.pop(context); // Go back home
+                       
+                       ApiService.updateRide(widget.rideId, {
+                          'rating': r,
+                          'review': t,
+                       }).catchError((e) => debugPrint("Review sync failed: $e"));
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.black,

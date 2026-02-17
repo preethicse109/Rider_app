@@ -139,8 +139,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
          }
       }
       
-      // Throttled backend sync - faster during active rides
-      if (isOnline && (dist > (isRideActive ? 3 : 15))) {
+      // Throttled backend sync - Super-fast (1m threshold) during active rides
+      if (isOnline && (dist > (isRideActive ? 1 : 10))) {
+        _lastUpdatePos = position; 
         final provider = Provider.of<CaptainProvider>(context, listen: false);
         final captainId = provider.captain?['_id'];
         if (captainId != null) {

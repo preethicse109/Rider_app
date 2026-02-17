@@ -151,7 +151,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   Future<void> _fetchNearbyCaptains({bool showLoading = true}) async {
     final searchPoint = _pickupLatLng ?? _center;
     
-    if (showLoading) setState(() => _isLoading = true);
+    if (showLoading && mounted) setState(() => _isLoading = true);
     try {
       final response = await ApiService.getNearbyCaptains(
         latitude: searchPoint.latitude,
@@ -159,6 +159,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         vehicleType: widget.vehicleType == 'Cab' ? 'Car' : widget.vehicleType,
         serviceType: widget.serviceType,
       );
+      
+      if (!mounted) return;
       
       final List<dynamic> drivers = response['drivers'] ?? [];
       final int count = response['count'] ?? 0;
