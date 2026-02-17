@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
@@ -570,11 +569,13 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       print("Submission successful!");
       if (mounted) {
         await provider.updateCaptainData(result);
-        Navigator.pop(context); // Go back to previous screen (Rental or Profile)
-        // If we came from RentalManagement, we just pop.
-        // If we came from 'Complete Registration' button in Profile (startStep 0), we might want to go to Home.
         if (widget.startStep == null || widget.startStep == 0) {
-             Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const HomeScreen()));
+             Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (context) => const HomeScreen()), 
+                (route) => false
+             );
+        } else {
+             Navigator.pop(context);
         }
       }
     } catch (e) {
@@ -1181,3 +1182,4 @@ class VehicleData {
   String? remotePermit;
   String? remotePhoto;
 }
+ 

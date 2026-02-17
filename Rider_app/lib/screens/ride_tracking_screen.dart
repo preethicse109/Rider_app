@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:http/http.dart' as http;
+import 'package:geolocator/geolocator.dart';
 import '../services/api_service.dart';
 
 class RideTrackingScreen extends StatefulWidget {
@@ -24,6 +25,13 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> with TickerProv
   List<LatLng> _routePoints = [];
   bool _isRouteFetching = false;
   String _lastStatus = '';
+  
+  // Navigation & Network State
+  final MapController _mapController = MapController();
+  String _mapUrlTemplate = 'https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}';
+  bool _isNetworkLagging = false;
+  Timer? _networkCheckTimer;
+  bool _isFollowingCaptain = true;
 
   // Animation controllers
   late AnimationController _pulseController;
@@ -38,28 +46,62 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> with TickerProv
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat();
-    
     _pulseAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeOut),
     );
 
+    _startNetworkMonitoring();
     _startPolling();
+  }
+
+  void _startNetworkMonitoring() {
+    _networkCheckTimer = Timer.periodic(const Duration(seconds: 15), (timer) {
+      _checkNetworkQuality();
+    });
+    _checkNetworkQuality();
+  }
+
+  Future<void> _checkNetworkQuality() async {
+    const googleUrl = 'https://mt1.google.com/vt/lyrs=m&x=0&y=0&z=0';
+    try {
+      final stopwatch = Stopwatch()..start();
+      final response = await http.get(Uri.parse(googleUrl)).timeout(const Duration(seconds: 3));
+      stopwatch.stop();
+
+      if (response.statusCode == 200 && stopwatch.elapsedMilliseconds < 2000) {
+        if (mounted && _isNetworkLagging) {
+          setState(() {
+            _isNetworkLagging = false;
+            _mapUrlTemplate = 'https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}';
+          });
+        }
+      } else {
+        throw Exception("Slow");
+      }
+    } catch (e) {
+      if (mounted && !_isNetworkLagging) {
+        setState(() {
+          _isNetworkLagging = true;
+          _mapUrlTemplate = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _networkCheckTimer?.cancel();
     _pulseController.dispose();
     super.dispose();
   }
 
   void _startPolling() {
-    _fetchRideStatus(); // Initial fetch
-    _pollTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
+    _fetchRideStatus(); 
+    _pollTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       _fetchRideStatus();
     });
   }
-
   Future<void> _fetchRideStatus() async {
     try {
       final ride = await ApiService.getRide(widget.rideId);
@@ -79,13 +121,17 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> with TickerProv
       final pickup = _getLatLng(ride['pickupLocation']);
       final dest = _getLatLng(ride['destinationLocation']);
 
-      // Fetch route logic
-      if (newStatus != _lastStatus) {
-        if (newStatus == 'accepted' && captainLoc != null && pickup != null) {
+      // Instant camera follow if active
+      if (captainLoc != null && _isFollowingCaptain) {
+        _animatedMapMove(captainLoc, 16.5, 0);
+      }
+
+      // Only fetch route if status changed or moved significantly (> 15m)
+      if (newStatus != _lastStatus || (captainLoc != null && distMoved(captainLoc) > 15)) {
+        if ((newStatus == 'accepted' || newStatus == 'arrived') && captainLoc != null && pickup != null) {
           _fetchRoute(captainLoc, pickup);
-        } else if (newStatus == 'on_trip' && pickup != null && dest != null) {
-          _fetchRoute(pickup, dest);
-          if (captainLoc != null) _fetchRoute(captainLoc, dest);
+        } else if (newStatus == 'on_trip' && captainLoc != null && dest != null) {
+          _fetchRoute(captainLoc, dest);
         }
         _lastStatus = newStatus ?? '';
       }
@@ -98,29 +144,28 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> with TickerProv
     }
   }
 
+  LatLng? _lastCaptainPos;
+  double distMoved(LatLng current) {
+    if (_lastCaptainPos == null) {
+      _lastCaptainPos = current;
+      return 999.0;
+    }
+    double d = Geolocator.distanceBetween(_lastCaptainPos!.latitude, _lastCaptainPos!.longitude, current.latitude, current.longitude);
+    if (d > 10) _lastCaptainPos = current;
+    return d;
+  }
+
   Future<void> _fetchRoute(LatLng start, LatLng end) async {
     if (_isRouteFetching) return;
     _isRouteFetching = true;
     
-    final url = Uri.parse(
-        'https://router.project-osrm.org/route/v1/driving/${start.longitude},${start.latitude};${end.longitude},${end.latitude}?overview=full&geometries=geojson');
-
     try {
-      final response = await http.get(url);
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        if (data['routes'].isNotEmpty) {
-          final geometry = data['routes'][0]['geometry'];
-          final coords = geometry['coordinates'] as List;
-          if (mounted) {
-            setState(() {
-              _routePoints = coords.map((c) => LatLng(c[1], c[0])).toList();
-            });
-          }
-        }
+      final coords = await ApiService.getRoute(start.latitude, start.longitude, end.latitude, end.longitude);
+      if (coords != null && mounted) {
+        setState(() {
+          _routePoints = coords.map((c) => LatLng(c[1].toDouble(), c[0].toDouble())).toList();
+        });
       }
-    } catch (e) {
-      debugPrint("Error fetching route: $e");
     } finally {
       _isRouteFetching = false;
     }
@@ -155,22 +200,35 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> with TickerProv
         children: [
           // 1. Live Map
           FlutterMap(
+            mapController: _mapController,
             options: MapOptions(
               initialCenter: center,
               initialZoom: status == 'requested' ? 15.5 : 14.5,
               interactionOptions: const InteractionOptions(flags: InteractiveFlag.all),
+              onPositionChanged: (pos, hasGesture) {
+                if (hasGesture && _isFollowingCaptain) {
+                  setState(() => _isFollowingCaptain = false);
+                }
+              },
             ),
             children: [
               TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                urlTemplate: _mapUrlTemplate,
                 userAgentPackageName: 'com.example.rider_app',
               ),
               PolylineLayer(
                 polylines: [
+                  // Outer casing
                   Polyline(
                     points: _routePoints,
-                    strokeWidth: 5.0,
-                    color: Colors.black, // Professional black route line
+                    strokeWidth: 8.0,
+                    color: Colors.white,
+                  ),
+                  // Inner route
+                  Polyline(
+                    points: _routePoints,
+                    strokeWidth: 6.0,
+                    color: const Color(0xFF0D1B2A), // Dark Indigo
                   ),
                 ],
               ),
@@ -202,19 +260,50 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> with TickerProv
             ],
           ),
 
-          // 2. Back Button
+          // 2. Back Button & Recenter
           Positioned(
             top: 50,
             left: 20,
-            child: Material(
-              elevation: 8,
-              shadowColor: Colors.black26,
-              shape: const CircleBorder(),
-              color: Colors.white,
-              child: IconButton(
-                icon: const Icon(Icons.arrow_back, color: Colors.black),
-                onPressed: () => Navigator.pop(context),
-              ),
+            right: 20,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Material(
+                  elevation: 8,
+                  shadowColor: Colors.black26,
+                  shape: const CircleBorder(),
+                  color: Colors.white,
+                  child: IconButton(
+                    icon: const Icon(Icons.arrow_back, color: Colors.black),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ),
+                if (!_isFollowingCaptain && status != 'requested')
+                  Material(
+                    elevation: 8,
+                    shadowColor: Colors.black26,
+                    borderRadius: BorderRadius.circular(30),
+                    color: Colors.amber,
+                    child: InkWell(
+                      onTap: () {
+                        setState(() => _isFollowingCaptain = true);
+                        if (captainLoc != null) {
+                          _animatedMapMove(captainLoc, 16.5, 0);
+                        }
+                      },
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        child: Row(
+                          children: [
+                            Icon(Icons.navigation, size: 18, color: Colors.black),
+                            SizedBox(width: 8),
+                            Text("RECENTER", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
 
@@ -690,5 +779,34 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> with TickerProv
         ),
       )
     );
+  }
+
+  void _animatedMapMove(LatLng destLocation, double destZoom, double destRotation) {
+    if (!mounted) return;
+    final camera = _mapController.camera;
+    final latTween = Tween<double>(begin: camera.center.latitude, end: destLocation.latitude);
+    final lngTween = Tween<double>(begin: camera.center.longitude, end: destLocation.longitude);
+    final zoomTween = Tween<double>(begin: camera.zoom, end: destZoom);
+    final rotationTween = Tween<double>(begin: camera.rotation, end: destRotation);
+
+    final controller = AnimationController(duration: const Duration(milliseconds: 500), vsync: this);
+    final Animation<double> animation = CurvedAnimation(parent: controller, curve: Curves.fastOutSlowIn);
+
+    controller.addListener(() {
+      if (!mounted) return;
+      _mapController.move(
+        LatLng(latTween.evaluate(animation), lngTween.evaluate(animation)),
+        zoomTween.evaluate(animation),
+      );
+      _mapController.rotate(rotationTween.evaluate(animation));
+    });
+
+    animation.addStatusListener((status) {
+      if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
+        controller.dispose();
+      }
+    });
+
+    controller.forward();
   }
 }

@@ -51,6 +51,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   bool _showSuggestions = false;
   bool _isSearchingPickup = true;
   Timer? _debounce;
+  Timer? _captainPollTimer;
   Map<String, dynamic>? _fareEstimates;
 
   @override
@@ -74,6 +75,16 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       else if (widget.vehicleType == 'Auto') _selectedPrice = '₹85';
       else if (widget.vehicleType == 'Cab') _selectedPrice = '₹150';
     }
+
+    _startCaptainPolling();
+  }
+
+  void _startCaptainPolling() {
+     _captainPollTimer = Timer.periodic(const Duration(seconds: 3), (timer) {
+       if (mounted && !_isLoading) {
+         _fetchNearbyCaptains(showLoading: false);
+       }
+     });
   }
 
   // Wrapper for old method name
@@ -137,10 +148,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     }
   }
 
-  Future<void> _fetchNearbyCaptains() async {
+  Future<void> _fetchNearbyCaptains({bool showLoading = true}) async {
     final searchPoint = _pickupLatLng ?? _center;
     
-    setState(() => _isLoading = true);
+    if (showLoading) setState(() => _isLoading = true);
     try {
       final response = await ApiService.getNearbyCaptains(
         latitude: searchPoint.latitude,
@@ -719,6 +730,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   @override
   void dispose() {
     _debounce?.cancel();
+    _captainPollTimer?.cancel();
     _tabController.dispose();
     _pickupController.dispose();
     _destinationController.dispose();

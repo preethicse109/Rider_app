@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class ApiService {
-  static const String baseUrl = 'http://192.168.58.248:5000/api'; // Desktop/Emulator localhost
+  static const String baseUrl = 'http://192.168.58.72:5000/api'; // Desktop/Emulator localhost
 
   // For Android Emulator, use 'http://10.0.2.2:5000/api'
   // static const String baseUrl = 'http://10.0.2.2:5000/api';
@@ -202,6 +202,25 @@ class ApiService {
       return json.decode(response.body);
     } else {
       throw Exception('Failed to load fare estimate');
+    }
+  }
+
+  // --- Routing API (OSRM) ---
+  static Future<List<dynamic>?> getRoute(double startLat, double startLon, double endLat, double endLon) async {
+    final url = 'https://router.project-osrm.org/route/v1/driving/$startLon,$startLat;$endLon,$endLat?overview=full&geometries=geojson';
+    try {
+      final response = await http.get(Uri.parse(url));
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        if (data['routes'] != null && (data['routes'] as List).isNotEmpty) {
+          final coordinates = data['routes'][0]['geometry']['coordinates'] as List;
+          return coordinates;
+        }
+      }
+      return null;
+    } catch (e) {
+      print("Routing error: $e");
+      return null;
     }
   }
 }

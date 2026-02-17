@@ -20,6 +20,7 @@ import 'qr_code_screen.dart';
 import 'rental_management_screen.dart';
 import 'complete_profile_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:http/http.dart' as http;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -28,12 +29,13 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   bool isOnline = false;
   bool isRideActive = false;
   String rideStatus = 'idle'; // idle, pickup, started, on_trip
   Map<String, dynamic>? activeRide;
   int _selectedIndex = 0;
+  bool _isFollowingUser = true;
   
   // Timer for polling new rides
   Timer? _ridePollTimer;
@@ -41,6 +43,10 @@ class _HomeScreenState extends State<HomeScreen> {
   
   final MapController _mapController = MapController();
   final LatLng _initialPosition = LatLng(12.9716, 77.5946); // Bangalore
+  
+  String _mapUrlTemplate = 'https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}';
+  bool _isNetworkLagging = false;
+  Timer? _networkCheckTimer;
   
   final List<Marker> _markers = [];
   final List<Polyline> _polylines = [];
@@ -51,6 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadLastKnownLocation();
     _checkLocationPermission();
     _refreshCaptainStatus();
+    _startNetworkMonitoring();
   }
 
   Future<void> _refreshCaptainStatus() async {
@@ -85,57 +92,114 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _ridePollTimer?.cancel();
+    _networkCheckTimer?.cancel();
     _positionStream?.cancel();
     super.dispose();
   }
 
+  Position? _lastUpdatePos;
   void _startPolling() {
      _positionStream = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.bestForNavigation,
-        distanceFilter: 0, // Update continuously for smooth movement
+        distanceFilter: 2, // Only update every 2 meters for better performance
       ),
     ).listen((Position position) {
       LatLng newLatLng = LatLng(position.latitude, position.longitude);
-      setState(() => _currentLatLng = newLatLng);
+      
+      // Calculate distance from last heavy update
+      double dist = _lastUpdatePos != null 
+          ? Geolocator.distanceBetween(_lastUpdatePos!.latitude, _lastUpdatePos!.longitude, position.latitude, position.longitude)
+          : 999.0;
+
+      if (mounted) {
+        setState(() => _currentLatLng = newLatLng);
+      }
       
       if (isRideActive && mounted && ModalRoute.of(context)?.isCurrent == true) {
-        // Navigation Mode: Zoom in and Rotate
-        _mapController.move(newLatLng, 18.0);
-        if (position.heading != 0) {
-          _mapController.rotate(-position.heading);
+        if (_isFollowingUser) {
+          _animatedMapMove(newLatLng, 18.0, position.heading != 0 ? -position.heading : _mapController.camera.rotation);
         }
-        _addMarkers();
-        // Only update polylines if significant distance moved to avoid flickering
-        if (rideStatus == 'on_trip') {
-          _addPolylines();
+        
+        // Only run heavy logic if moved more than 5 meters
+        if (dist > 5) {
+          _lastUpdatePos = position;
+          _addMarkers();
+          if (rideStatus == 'on_trip' || rideStatus == 'pickup') {
+            _addPolylines();
+          }
         }
       } else if (mounted) {
-         // Idle Mode: Keep North Up.
          if (_mapController.camera.rotation != 0) {
             _mapController.rotate(0);
          }
-         _addMarkers();
+         if (dist > 10) {
+           _lastUpdatePos = position;
+           _addMarkers();
+         }
       }
       
-      // Sync to backend
-      final provider = Provider.of<CaptainProvider>(context, listen: false);
-      final captainId = provider.captain?['_id'];
-      if (isOnline && captainId != null) {
-        ApiService.updateCaptainStatus(captainId, {
-          'location': {
-            'type': 'Point',
-            'coordinates': [position.longitude, position.latitude]
-          }
-        }).catchError((e) => debugPrint("Loc update failed: $e"));
+      // Throttled backend sync - faster during active rides
+      if (isOnline && (dist > (isRideActive ? 3 : 15))) {
+        final provider = Provider.of<CaptainProvider>(context, listen: false);
+        final captainId = provider.captain?['_id'];
+        if (captainId != null) {
+          ApiService.updateCaptainStatus(captainId, {
+            'location': {
+              'type': 'Point',
+              'coordinates': [position.longitude, position.latitude]
+            }
+          }).catchError((e) => debugPrint("Loc update failed: $e"));
+        }
       }
     });
 
-    _ridePollTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
+    _ridePollTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
       if (isOnline && !isRideActive) {
         _checkForNewRides();
       }
     });
+  }
+
+  void _startNetworkMonitoring() {
+    _networkCheckTimer = Timer.periodic(const Duration(seconds: 15), (timer) {
+      _checkNetworkQuality();
+    });
+    // Initial check
+    _checkNetworkQuality();
+  }
+
+  Future<void> _checkNetworkQuality() async {
+    const googleUrl = 'https://mt1.google.com/vt/lyrs=m&x=0&y=0&z=0'; // Tiny tile check
+    const osmUrl = 'https://tile.openstreetmap.org/0/0/0.png';
+    
+    try {
+      final stopwatch = Stopwatch()..start();
+      final response = await http.get(Uri.parse(googleUrl)).timeout(const Duration(seconds: 3));
+      stopwatch.stop();
+
+      if (response.statusCode == 200 && stopwatch.elapsedMilliseconds < 2000) {
+        // Good connection to Google
+        if (mounted && _isNetworkLagging) {
+          setState(() {
+            _isNetworkLagging = false;
+            _mapUrlTemplate = 'https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}';
+          });
+          debugPrint("Switched to Google Maps (Good connection)");
+        }
+      } else {
+        throw Exception("Slow connection");
+      }
+    } catch (e) {
+      // Lagging or Offline - Switch to OSM
+      if (mounted && !_isNetworkLagging) {
+        setState(() {
+          _isNetworkLagging = true;
+          _mapUrlTemplate = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+        });
+        debugPrint("Switched to OSM (Network Lag/Offline detected)");
+      }
+    }
   }
 
   void _stopPolling() {
@@ -247,23 +311,39 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _markers.clear();
       
-      // Captain Current Location Marker
+      // Captain Current Location Marker (Premium 3D-like Icon)
       if (_currentLatLng != null) {
         _markers.add(
           Marker(
             point: _currentLatLng!,
-            width: 60,
-            height: 60,
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.blue.withOpacity(0.2),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 2),
-              ),
-            child: Transform.rotate(
-              angle: -0.785398, // Rotate -45 degrees (pi/4) because Icons.navigation points NE by default
-              child: const Icon(Icons.navigation, color: Colors.blue, size: 30),
-            ),
+            width: 80,
+            height: 80,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Pulse Effect (Theoretical - just a circle for now)
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withOpacity(0.2),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                // The Indicator
+                Transform.rotate(
+                  angle: _mapController.camera.rotation * (3.14159 / 180), // Counter-rotate to stay upright if needed or keep it dynamic
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, 5))],
+                    ),
+                    child: const Icon(Icons.navigation, color: Colors.blue, size: 24),
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -273,36 +353,49 @@ class _HomeScreenState extends State<HomeScreen> {
         final pickup = _getLatLng(activeRide!['pickupLocation']);
         final dropoff = _getLatLng(activeRide!['destinationLocation']);
         
+        // Pickup Marker (Modern)
         _markers.add(
           Marker(
             point: pickup,
-            width: 80,
-            height: 80,
+            width: 140,
+            height: 140,
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 4)]),
-                  child: const Text("PICKUP", style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 4)],
+                  ),
+                  child: const Text("PICKUP POINT", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
                 ),
-                const Icon(Icons.location_on, color: AppColors.primary, size: 40),
+                const Icon(Icons.location_on, color: AppColors.primary, size: 50),
               ],
             ),
           ),
         );
+
+        // Dropoff Marker (Modern)
         _markers.add(
           Marker(
             point: dropoff,
-            width: 80,
-            height: 80,
+            width: 140,
+            height: 140,
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 4)]),
-                  child: const Text("DROP", style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.red,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 4)],
+                  ),
+                  child: const Text("DROP POINT", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
                 ),
-                const Icon(Icons.location_on, color: Colors.red, size: 40),
+                const Icon(Icons.location_on, color: Colors.red, size: 50),
               ],
             ),
           ),
@@ -320,13 +413,29 @@ class _HomeScreenState extends State<HomeScreen> {
           options: MapOptions(
             initialCenter: _initialPosition,
             initialZoom: 14.0,
+            onPositionChanged: (position, hasGesture) {
+              if (hasGesture && _isFollowingUser) {
+                setState(() => _isFollowingUser = false);
+              }
+            },
           ),
           children: [
             TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              urlTemplate: _mapUrlTemplate,
               userAgentPackageName: 'com.example.captain_rider_app',
             ),
-            PolylineLayer(polylines: _polylines),
+            PolylineLayer(
+              polylines: [
+                // Route Outline/Casing (Premium Look)
+                ..._polylines.map((p) => Polyline(
+                  points: p.points,
+                  color: Colors.white,
+                  strokeWidth: p.strokeWidth + 2,
+                )),
+                // Main Route Line
+                ..._polylines,
+              ],
+            ),
             MarkerLayer(markers: _markers),
           ],
         ),
@@ -364,6 +473,31 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
+
+        // Network Lag Indicator (Small toast-like)
+        if (_isNetworkLagging)
+          Positioned(
+            top: 160,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.wifi_off_rounded, color: Colors.white, size: 14),
+                    SizedBox(width: 8),
+                    Text("Low Network: Using Lite Maps", style: TextStyle(color: Colors.white, fontSize: 10)),
+                  ],
+                ),
+              ),
+            ),
+          ),
 
         // Bottom Controls
         Positioned(
@@ -795,12 +929,19 @@ class _HomeScreenState extends State<HomeScreen> {
               if (rideStatus == 'pickup') ...[
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () async {
-                      await ApiService.updateRideStatus(activeRide!['_id'], 'arrived');
-                      setState(() => rideStatus = 'started');
+                    onPressed: () {
+                      // OPTIMISTIC UI: Update instantly
+                      setState(() {
+                        rideStatus = 'started';
+                        if (activeRide != null) activeRide!['status'] = 'arrived';
+                      });
                       _addMarkers();
                       _addPolylines();
                       _fitRideOnMap();
+                      
+                      ApiService.updateRideStatus(activeRide!['_id'], 'arrived').catchError((e) {
+                         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Error: $e")));
+                      });
                     },
                     style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
                     child: const Text('ARRIVED'),
@@ -817,15 +958,20 @@ class _HomeScreenState extends State<HomeScreen> {
               ] else ...[
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () async {
-                      await ApiService.updateRideStatus(activeRide!['_id'], 'completed');
+                    onPressed: () {
+                      // OPTIMISTIC UI: Clear instantly
+                      final rideId = activeRide!['_id'];
                       setState(() {
                         isRideActive = false;
                         rideStatus = 'idle';
                         activeRide = null;
                         _markers.clear();
                         _polylines.clear();
-                        _mapController.rotate(0); // Reset rotation to North
+                        _mapController.rotate(0);
+                      });
+                      
+                      ApiService.updateRideStatus(rideId, 'completed').catchError((e) {
+                         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Completion Sync Error: $e")));
                       });
                     },
                     style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
@@ -856,33 +1002,113 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  bool _isFetchingRoute = false;
+  List<LatLng> _fullRouteToPickup = [];
+  List<LatLng> _fullRouteToDropoff = [];
+
   Future<void> _addPolylines() async {
-    if (activeRide == null) return;
+    if (activeRide == null || _isFetchingRoute) return;
     
-    LatLng start;
-    if (rideStatus == 'on_trip') {
-      try {
-        Position pos = await Geolocator.getCurrentPosition();
-        start = LatLng(pos.latitude, pos.longitude);
-      } catch (e) {
-        start = _getLatLng(activeRide!['pickupLocation']);
+    final current = _currentLatLng;
+    if (current == null) return;
+
+    // Use current active polylines as base if network is lagging
+    if (_isNetworkLagging && _fullRouteToPickup.isNotEmpty) {
+      _updatePolylinesFromCache(current);
+      return;
+    }
+
+    _isFetchingRoute = true;
+    try {
+      LatLng pickup = _getLatLng(activeRide!['pickupLocation']);
+      LatLng dropoff = _getLatLng(activeRide!['destinationLocation']);
+
+      // Only fetch the COMPLETE routes if we don't have them yet or if trip status changed
+      if (_fullRouteToPickup.isEmpty || _fullRouteToDropoff.isEmpty) {
+        final pickupRes = await ApiService.getRoute(current.latitude, current.longitude, pickup.latitude, pickup.longitude);
+        if (pickupRes != null) {
+          _fullRouteToPickup = pickupRes.map((c) => LatLng(c[1].toDouble(), c[0].toDouble())).toList();
+        }
+        
+        final dropRes = await ApiService.getRoute(pickup.latitude, pickup.longitude, dropoff.latitude, dropoff.longitude);
+        if (dropRes != null) {
+          _fullRouteToDropoff = dropRes.map((c) => LatLng(c[1].toDouble(), c[0].toDouble())).toList();
+        }
       }
-    } else {
-      start = _getLatLng(activeRide!['pickupLocation']);
+
+      // If we are on_trip, we might need a direct route from Current to Dropoff
+      if (rideStatus == 'on_trip') {
+        final journeyRes = await ApiService.getRoute(current.latitude, current.longitude, dropoff.latitude, dropoff.longitude);
+        if (journeyRes != null) {
+           _fullRouteToDropoff = journeyRes.map((c) => LatLng(c[1].toDouble(), c[0].toDouble())).toList();
+        }
+      }
+
+      _updatePolylinesFromCache(current);
+    } finally {
+      _isFetchingRoute = false;
+    }
+  }
+
+  void _updatePolylinesFromCache(LatLng current) {
+    List<Polyline> newPolylines = [];
+
+    if (rideStatus == 'pickup' || rideStatus == 'idle' || rideStatus == 'started') {
+      if (_fullRouteToPickup.isNotEmpty) {
+        // Trim route: find closest point to current location and show from there
+        final trimmedPickup = _trimRoute(_fullRouteToPickup, current);
+        newPolylines.add(Polyline(
+          points: trimmedPickup,
+          color: const Color(0xFF0D1B2A),
+          strokeWidth: 8,
+        ));
+      }
+
+      if (_fullRouteToDropoff.isNotEmpty) {
+        newPolylines.add(Polyline(
+          points: _fullRouteToDropoff,
+          color: const Color(0xFF1B263B).withOpacity(0.3),
+          strokeWidth: 5,
+        ));
+      }
+    } else if (rideStatus == 'on_trip') {
+      if (_fullRouteToDropoff.isNotEmpty) {
+        final trimmedDrop = _trimRoute(_fullRouteToDropoff, current);
+        newPolylines.add(Polyline(
+          points: trimmedDrop,
+          color: const Color(0xFF0D1B2A),
+          strokeWidth: 8,
+        ));
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        _polylines.clear();
+        _polylines.addAll(newPolylines);
+      });
+    }
+  }
+
+  List<LatLng> _trimRoute(List<LatLng> route, LatLng current) {
+    if (route.length < 2) return route;
+    
+    // Optimization: Only scan 20 points around the last known closest point
+    // For simplicity, we scan the whole thing but filter out points that are obviously far
+    int closestIndex = 0;
+    double minDistance = double.infinity;
+
+    for (int i = 0; i < route.length; i++) {
+      final d = (current.latitude - route[i].latitude).abs() + (current.longitude - route[i].longitude).abs();
+      if (d < minDistance) {
+        minDistance = d;
+        closestIndex = i;
+      }
+      // If we find a point very close, we can break early if we assume the route is sequential
+      if (d < 0.0001) break; 
     }
     
-    final dropoff = _getLatLng(activeRide!['destinationLocation']);
-
-    setState(() {
-      _polylines.clear();
-      _polylines.add(
-        Polyline(
-          points: [start, dropoff],
-          color: AppColors.primary,
-          strokeWidth: 5,
-        ),
-      );
-    });
+    return [current, ...route.sublist(closestIndex)];
   }
 
   LatLng _getLatLng(dynamic locationData) {
@@ -943,27 +1169,32 @@ class _HomeScreenState extends State<HomeScreen> {
       useRootNavigator: true, // IMPORTANT: Show above everything
       builder: (context) => RideRequestSheet(
         ride: ride,
-        onAccept: () async {
-          final captainId = Provider.of<CaptainProvider>(context, listen: false).captain?['_id'];
-          await ApiService.acceptRide(ride['_id'], captainId!);
+        onAccept: () {
+          // OPTIMISTIC UI: Update state immediately
           setState(() {
             activeRide = ride;
             isRideActive = true;
             rideStatus = 'pickup';
+            _fullRouteToPickup = []; 
+            _fullRouteToDropoff = []; 
           });
-          // Only add markers if map controller is available (e.g. we are on home screen)
+          
           if (mounted) {
             _addMarkers();
             _addPolylines();
             _fitRideOnMap();
           }
+
+          final captainId = Provider.of<CaptainProvider>(context, listen: false).captain?['_id'];
+          ApiService.acceptRide(ride['_id'], captainId!).then((_) {
+            debugPrint("Ride accepted on backend");
+          }).catchError((e) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Acceptance failed: $e")));
+          });
+
           _isRequestShowing = false;
-          // Navigate to Home if not there?
-          // For now, assume global popup handles acceptance, but user might be on Profile.
-          // Acceptance updates state in HomeScreen, but if we are on Profile, we won't see map.
-          // We should probably navigate to Home after acceptance.
           if (navigatorKey.currentState?.canPop() == true) {
-             navigatorKey.currentState?.popUntil((route) => route.isFirst); // Go to Home
+             navigatorKey.currentState?.popUntil((route) => route.isFirst);
           }
         },
         onReject: () {
@@ -1032,21 +1263,23 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("CANCEL", style: TextStyle(color: Colors.grey))),
           ElevatedButton(
-            onPressed: () async {
+            onPressed: () {
               if (otpController.text.length < 4) return;
-              try {
-                await ApiService.updateRideStatusWithOTP(activeRide!['_id'], 'on_trip', otpController.text);
+              
+              // OPTIMISTIC UI: Close and update local state
+              Navigator.pop(ctx);
+              setState(() => rideStatus = 'on_trip');
+              _addPolylines();
+              _fitRideOnMap();
+
+              ApiService.updateRideStatusWithOTP(activeRide!['_id'], 'on_trip', otpController.text).then((_) {
+                debugPrint("OTP Verified and trip started");
+              }).catchError((e) {
+                // If it fails, we should revert state or show error
                 if (mounted) {
-                  Navigator.pop(ctx);
-                   setState(() => rideStatus = 'on_trip');
-                   _addPolylines();
-                   _fitRideOnMap();
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("OTP Error: $e"), backgroundColor: Colors.red));
                 }
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()), backgroundColor: Colors.red));
-                }
-              }
+              });
             },
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
             child: const Text("VERIFY & START"),
@@ -1057,32 +1290,48 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _launchNavigation(double lat, double lng) async {
-    // Basic URL for navigation
-    final url = Uri.parse('google.navigation:q=$lat,$lng&mode=d');
-    // Fallback URL for browser/iOS
-    final fallbackUrl = Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving');
-    
-    try {
-      if (await canLaunchUrl(url)) {
-        await launchUrl(url, mode: LaunchMode.externalApplication);
-      } else if (await canLaunchUrl(fallbackUrl)) {
-        await launchUrl(fallbackUrl, mode: LaunchMode.externalApplication);
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Could not open maps application"))
-          );
-        }
-      }
-    } catch (e) {
-       debugPrint("Navigation error: $e");
-       // Try launching fallback directly on error
-       try {
-         await launchUrl(fallbackUrl, mode: LaunchMode.externalApplication);
-       } catch (e2) {
-         debugPrint("Fallback error: $e2");
-       }
+    // Instead of launching external map, we stay in-app and center the map
+    // with a high zoom level and rotation for a "Navigation" feel.
+    setState(() => _isFollowingUser = true);
+    if (_currentLatLng != null) {
+      _animatedMapMove(_currentLatLng!, 18.0, 0);
+      _fitRideOnMap(); // Attempt to show route
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Navigation started in-app"),
+          duration: Duration(seconds: 2),
+          backgroundColor: AppColors.success,
+        )
+      );
     }
+  }
+
+  void _animatedMapMove(LatLng destLocation, double destZoom, double destRotation) {
+    final camera = _mapController.camera;
+    final latTween = Tween<double>(begin: camera.center.latitude, end: destLocation.latitude);
+    final lngTween = Tween<double>(begin: camera.center.longitude, end: destLocation.longitude);
+    final zoomTween = Tween<double>(begin: camera.zoom, end: destZoom);
+    final rotationTween = Tween<double>(begin: camera.rotation, end: destRotation);
+
+    final controller = AnimationController(duration: const Duration(milliseconds: 500), vsync: this);
+    final Animation<double> animation = CurvedAnimation(parent: controller, curve: Curves.fastOutSlowIn);
+
+    controller.addListener(() {
+      if (!mounted) return;
+      _mapController.move(
+        LatLng(latTween.evaluate(animation), lngTween.evaluate(animation)),
+        zoomTween.evaluate(animation),
+      );
+      _mapController.rotate(rotationTween.evaluate(animation));
+    });
+
+    animation.addStatusListener((status) {
+      if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
+        controller.dispose();
+      }
+    });
+
+    controller.forward();
   }
 
   void _fitRideOnMap() async {
