@@ -767,58 +767,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
             },
           ),
         ],
-        
-        // Show fare section for both acting drivers and rental captains
-        if ((isActingDriver && _serviceType.isNotEmpty) || isRentalOnly) ...[
-          const SizedBox(height: 32),
-          const Text('Fare Amount', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          const Text('How much do you charge for this service?', style: TextStyle(color: Colors.grey, fontSize: 13)),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                flex: 2,
-                child: TextField(
-                  controller: _fareController,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    hintText: 'Enter amount',
-                    prefixText: '₹ ',
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey.shade200),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _fareUnit,
-                      items: isRentalOnly 
-                        ? const [DropdownMenuItem(value: 'day', child: Text('/ Day'))]
-                        : const [
-                            DropdownMenuItem(value: 'hr', child: Text('/ Hour')),
-                            DropdownMenuItem(value: 'day', child: Text('/ Day')),
-                          ],
-                      onChanged: isRentalOnly ? null : (val) => setState(() => _fareUnit = val!),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 32),
         // Show info container for acting drivers (with service type) or rental captains
         if ((isActingDriver && _serviceType.isNotEmpty) || isRentalOnly)
           Container(

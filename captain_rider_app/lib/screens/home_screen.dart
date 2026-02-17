@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
 import '../main.dart'; // Access navigatorKey
@@ -36,16 +37,18 @@ class _HomeScreenState extends State<HomeScreen> {
   
   // Timer for polling new rides
   Timer? _ridePollTimer;
+  StreamSubscription<Position>? _positionStream;
   
-  late GoogleMapController mapController;
-  final LatLng _initialPosition = const LatLng(12.9716, 77.5946); // Bangalore
+  final MapController _mapController = MapController();
+  final LatLng _initialPosition = LatLng(12.9716, 77.5946); // Bangalore
   
-  final Set<Marker> _markers = {};
-  final Set<Polyline> _polylines = {};
+  final List<Marker> _markers = [];
+  final List<Polyline> _polylines = [];
 
   @override
   void initState() {
     super.initState();
+    _loadLastKnownLocation();
     _checkLocationPermission();
     _refreshCaptainStatus();
   }
@@ -63,13 +66,71 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _loadLastKnownLocation() async {
+    try {
+      Position? position = await Geolocator.getLastKnownPosition();
+      if (position != null) {
+        final newLatLng = LatLng(position.latitude, position.longitude);
+        if (mounted) {
+           setState(() => _currentLatLng = newLatLng);
+           _mapController.move(newLatLng, 15.0);
+           _addMarkers();
+        }
+      }
+    } catch (e) {
+      debugPrint("Could not load last known location: $e");
+    }
+  }
+
   @override
   void dispose() {
     _ridePollTimer?.cancel();
+    _positionStream?.cancel();
     super.dispose();
   }
 
   void _startPolling() {
+     _positionStream = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.bestForNavigation,
+        distanceFilter: 0, // Update continuously for smooth movement
+      ),
+    ).listen((Position position) {
+      LatLng newLatLng = LatLng(position.latitude, position.longitude);
+      setState(() => _currentLatLng = newLatLng);
+      
+      if (isRideActive && mounted && ModalRoute.of(context)?.isCurrent == true) {
+        // Navigation Mode: Zoom in and Rotate
+        _mapController.move(newLatLng, 18.0);
+        if (position.heading != 0) {
+          _mapController.rotate(-position.heading);
+        }
+        _addMarkers();
+        // Only update polylines if significant distance moved to avoid flickering
+        if (rideStatus == 'on_trip') {
+          _addPolylines();
+        }
+      } else if (mounted) {
+         // Idle Mode: Keep North Up.
+         if (_mapController.camera.rotation != 0) {
+            _mapController.rotate(0);
+         }
+         _addMarkers();
+      }
+      
+      // Sync to backend
+      final provider = Provider.of<CaptainProvider>(context, listen: false);
+      final captainId = provider.captain?['_id'];
+      if (isOnline && captainId != null) {
+        ApiService.updateCaptainStatus(captainId, {
+          'location': {
+            'type': 'Point',
+            'coordinates': [position.longitude, position.latitude]
+          }
+        }).catchError((e) => debugPrint("Loc update failed: $e"));
+      }
+    });
+
     _ridePollTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
       if (isOnline && !isRideActive) {
         _checkForNewRides();
@@ -80,18 +141,18 @@ class _HomeScreenState extends State<HomeScreen> {
   void _stopPolling() {
     _ridePollTimer?.cancel();
     _ridePollTimer = null;
+    _positionStream?.cancel();
+    _positionStream = null;
   }
 
+  LatLng? _currentLatLng;
   Future<void> _checkForNewRides() async {
     try {
-      Position position = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
-      
-      // Map animation only if on this screen (simplification: if mounted)
-      if (!isRideActive && mounted && ModalRoute.of(context)?.isCurrent == true) {
-        mapController.animateCamera(CameraUpdate.newLatLng(LatLng(position.latitude, position.longitude)));
+      if (_currentLatLng == null) {
+        debugPrint("Current location not available for ride check.");
+        return;
       }
-
-      // Sync location to backend so rider can see it
+      
       final provider = Provider.of<CaptainProvider>(context, listen: false);
       final captainId = provider.captain?['_id'];
       final String? vehicleType = provider.primaryVehicleType; // Can be 'Car' even for rentals
@@ -105,15 +166,6 @@ class _HomeScreenState extends State<HomeScreen> {
         serviceTypeFilter = 'acting_driver';
       }
 
-      if (captainId != null) {
-        ApiService.updateCaptainStatus(captainId, {
-          'location': {
-            'type': 'Point',
-            'coordinates': [position.longitude, position.latitude]
-          }
-        }).catchError((e) => debugPrint("Loc update failed: $e"));
-      }
- 
       // If we have no vehicle and no specific service role, we can't fetch meaningful rides
       if (vehicleType == null && serviceTypeFilter == null) {
         // However, if we are just a 'Driver' with no vehicle allocated yet? 
@@ -124,8 +176,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
       try {
         final rides = await ApiService.getPendingRides(
-            lat: position.latitude, 
-            lon: position.longitude,
+            lat: _currentLatLng!.latitude, 
+            lon: _currentLatLng!.longitude,
             vehicleType: vehicleType,
             serviceType: serviceTypeFilter,
         );
@@ -191,30 +243,68 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _onMapCreated(GoogleMapController controller) {
-    mapController = controller;
-  }
-
   void _addMarkers() {
     setState(() {
       _markers.clear();
+      
+      // Captain Current Location Marker
+      if (_currentLatLng != null) {
+        _markers.add(
+          Marker(
+            point: _currentLatLng!,
+            width: 60,
+            height: 60,
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.blue.withOpacity(0.2),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 2),
+              ),
+            child: Transform.rotate(
+              angle: -0.785398, // Rotate -45 degrees (pi/4) because Icons.navigation points NE by default
+              child: const Icon(Icons.navigation, color: Colors.blue, size: 30),
+            ),
+            ),
+          ),
+        );
+      }
+
       if (isRideActive && activeRide != null) {
         final pickup = _getLatLng(activeRide!['pickupLocation']);
         final dropoff = _getLatLng(activeRide!['destinationLocation']);
         
         _markers.add(
           Marker(
-            markerId: const MarkerId('pickup'),
-            position: pickup,
-            infoWindow: InfoWindow(title: 'Pickup: ${activeRide!['pickupLocation']?['address'] ?? ""}'),
-            icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+            point: pickup,
+            width: 80,
+            height: 80,
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 4)]),
+                  child: const Text("PICKUP", style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                ),
+                const Icon(Icons.location_on, color: AppColors.primary, size: 40),
+              ],
+            ),
           ),
         );
         _markers.add(
           Marker(
-            markerId: const MarkerId('dropoff'),
-            position: dropoff,
-            infoWindow: InfoWindow(title: 'Dropoff: ${activeRide!['destinationLocation']?['address'] ?? ""}'),
+            point: dropoff,
+            width: 80,
+            height: 80,
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 4)]),
+                  child: const Text("DROP", style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                ),
+                const Icon(Icons.location_on, color: Colors.red, size: 40),
+              ],
+            ),
           ),
         );
       }
@@ -224,19 +314,21 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildMapStack(Map<String, dynamic>? captain) {
     return Stack(
       children: [
-        // Google Map View
-        GoogleMap(
-          onMapCreated: _onMapCreated,
-          initialCameraPosition: CameraPosition(
-            target: _initialPosition,
-            zoom: 14.0,
+        // Open Source Map View (FlutterMap)
+        FlutterMap(
+          mapController: _mapController,
+          options: MapOptions(
+            initialCenter: _initialPosition,
+            initialZoom: 14.0,
           ),
-          markers: _markers,
-          polylines: _polylines,
-          myLocationEnabled: true,
-          myLocationButtonEnabled: false,
-          zoomControlsEnabled: false,
-          mapType: MapType.normal,
+          children: [
+            TileLayer(
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              userAgentPackageName: 'com.example.captain_rider_app',
+            ),
+            PolylineLayer(polylines: _polylines),
+            MarkerLayer(markers: _markers),
+          ],
         ),
 
         // Online/Offline Status Indicator
@@ -331,7 +423,7 @@ class _HomeScreenState extends State<HomeScreen> {
             backgroundColor: Colors.white,
             elevation: 4,
             onPressed: () {
-              mapController.animateCamera(CameraUpdate.newLatLng(_initialPosition));
+              _mapController.move(_initialPosition, 14.0);
             },
             child: const Icon(Icons.my_location, color: AppColors.primary),
           ),
@@ -707,6 +799,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       await ApiService.updateRideStatus(activeRide!['_id'], 'arrived');
                       setState(() => rideStatus = 'started');
                       _addMarkers();
+                      _addPolylines();
+                      _fitRideOnMap();
                     },
                     style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
                     child: const Text('ARRIVED'),
@@ -731,6 +825,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         activeRide = null;
                         _markers.clear();
                         _polylines.clear();
+                        _mapController.rotate(0); // Reset rotation to North
                       });
                     },
                     style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
@@ -742,7 +837,15 @@ class _HomeScreenState extends State<HomeScreen> {
               Container(
                 decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(16)),
                 child: IconButton(
-                  onPressed: () {},
+                  onPressed: () {
+                    if (activeRide != null) {
+                      final dest = (rideStatus == 'pickup' || rideStatus == 'started') 
+                        ? activeRide!['pickupLocation'] 
+                        : activeRide!['destinationLocation'];
+                      final latLng = _getLatLng(dest);
+                      _launchNavigation(latLng.latitude, latLng.longitude);
+                    }
+                  },
                   icon: const Icon(Icons.navigation_outlined, color: AppColors.primary),
                 ),
               ),
@@ -753,23 +856,37 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _addPolylines() {
+  Future<void> _addPolylines() async {
+    if (activeRide == null) return;
+    
+    LatLng start;
+    if (rideStatus == 'on_trip') {
+      try {
+        Position pos = await Geolocator.getCurrentPosition();
+        start = LatLng(pos.latitude, pos.longitude);
+      } catch (e) {
+        start = _getLatLng(activeRide!['pickupLocation']);
+      }
+    } else {
+      start = _getLatLng(activeRide!['pickupLocation']);
+    }
+    
+    final dropoff = _getLatLng(activeRide!['destinationLocation']);
+
     setState(() {
-      final pickup = _getLatLng(activeRide!['pickupLocation']);
-      final dropoff = _getLatLng(activeRide!['destinationLocation']);
+      _polylines.clear();
       _polylines.add(
         Polyline(
-          polylineId: const PolylineId('route'),
-          points: [pickup, dropoff],
+          points: [start, dropoff],
           color: AppColors.primary,
-          width: 5,
+          strokeWidth: 5,
         ),
       );
     });
   }
 
   LatLng _getLatLng(dynamic locationData) {
-    const fallback = LatLng(12.9716, 77.5946);
+    final fallback = LatLng(12.9716, 77.5946);
     if (locationData == null || locationData is! Map) return fallback;
 
     // Handle GeoJSON
@@ -835,7 +952,11 @@ class _HomeScreenState extends State<HomeScreen> {
             rideStatus = 'pickup';
           });
           // Only add markers if map controller is available (e.g. we are on home screen)
-          if (mounted) _addMarkers(); 
+          if (mounted) {
+            _addMarkers();
+            _addPolylines();
+            _fitRideOnMap();
+          }
           _isRequestShowing = false;
           // Navigate to Home if not there?
           // For now, assume global popup handles acceptance, but user might be on Profile.
@@ -917,8 +1038,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 await ApiService.updateRideStatusWithOTP(activeRide!['_id'], 'on_trip', otpController.text);
                 if (mounted) {
                   Navigator.pop(ctx);
-                  setState(() => rideStatus = 'on_trip');
-                  _addPolylines();
+                   setState(() => rideStatus = 'on_trip');
+                   _addPolylines();
+                   _fitRideOnMap();
                 }
               } catch (e) {
                 if (mounted) {
@@ -932,6 +1054,69 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _launchNavigation(double lat, double lng) async {
+    // Basic URL for navigation
+    final url = Uri.parse('google.navigation:q=$lat,$lng&mode=d');
+    // Fallback URL for browser/iOS
+    final fallbackUrl = Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving');
+    
+    try {
+      if (await canLaunchUrl(url)) {
+        await launchUrl(url, mode: LaunchMode.externalApplication);
+      } else if (await canLaunchUrl(fallbackUrl)) {
+        await launchUrl(fallbackUrl, mode: LaunchMode.externalApplication);
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("Could not open maps application"))
+          );
+        }
+      }
+    } catch (e) {
+       debugPrint("Navigation error: $e");
+       // Try launching fallback directly on error
+       try {
+         await launchUrl(fallbackUrl, mode: LaunchMode.externalApplication);
+       } catch (e2) {
+         debugPrint("Fallback error: $e2");
+       }
+    }
+  }
+
+  void _fitRideOnMap() async {
+    if (!isRideActive || activeRide == null) return;
+    
+    try {
+      Position position = await Geolocator.getCurrentPosition();
+      final currentLatLng = LatLng(position.latitude, position.longitude);
+      
+      final targetLocation = (rideStatus == 'pickup' || rideStatus == 'started')
+          ? activeRide!['pickupLocation'] 
+          : activeRide!['destinationLocation'];
+      final targetLatLng = _getLatLng(targetLocation);
+
+      // Create bounds that include both current location and destination
+      double minLat = currentLatLng.latitude < targetLatLng.latitude ? currentLatLng.latitude : targetLatLng.latitude;
+      double minLng = currentLatLng.longitude < targetLatLng.longitude ? currentLatLng.longitude : targetLatLng.longitude;
+      double maxLat = currentLatLng.latitude > targetLatLng.latitude ? currentLatLng.latitude : targetLatLng.latitude;
+      double maxLng = currentLatLng.longitude > targetLatLng.longitude ? currentLatLng.longitude : targetLatLng.longitude;
+      
+      LatLngBounds bounds = LatLngBounds(
+        LatLng(minLat, minLng),
+        LatLng(maxLat, maxLng),
+      );
+
+      _mapController.fitCamera(
+        CameraFit.bounds(
+          bounds: bounds,
+          padding: const EdgeInsets.all(100),
+        ),
+      );
+    } catch (e) {
+      debugPrint("Error fitting map: $e");
+    }
   }
 
   Future<void> _makePhoneCall(String phoneNumber) async {
