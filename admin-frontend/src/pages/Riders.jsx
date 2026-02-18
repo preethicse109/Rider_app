@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Search, MoreVertical, ShieldAlert, Trash2 } from 'lucide-react';
+import LoadingSpinner from '../components/LoadingSpinner';
 
 const Riders = () => {
     const [riders, setRiders] = useState([]);
@@ -67,35 +68,43 @@ const Riders = () => {
                         </tr>
                     </thead>
                     <tbody>
-                        {riders.map((rider) => (
-                            <tr key={rider._id}>
-                                <td>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                                        <div style={{ width: '32px', height: '32px', background: 'var(--primary)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 'bold' }}>
-                                            {rider.name.charAt(0)}
-                                        </div>
-                                        {rider.name}
-                                    </div>
-                                </td>
-                                <td>
-                                    <div style={{ fontSize: '0.8rem' }}>{rider.email}</div>
-                                    <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>{rider.phone}</div>
-                                </td>
-                                <td>⭐ {rider.rating}</td>
-                                <td>
-                                    <span className={`status-badge status-${rider.status}`}>
-                                        {rider.status.toUpperCase()}
-                                    </span>
-                                </td>
-                                <td>
-                                    <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                        <button className="btn" style={{ background: 'transparent', padding: '0.25rem' }}><ShieldAlert size={18} color="var(--danger)" /></button>
-                                        <button onClick={() => handleDelete(rider._id)} className="btn" style={{ background: 'transparent', padding: '0.25rem' }}><Trash2 size={18} color="var(--danger)" /></button>
-                                        <button className="btn" style={{ background: 'transparent', padding: '0.25rem' }}><MoreVertical size={18} /></button>
-                                    </div>
+                        {loading ? (
+                            <tr>
+                                <td colSpan="5" style={{ padding: '2rem', textAlign: 'center' }}>
+                                    <LoadingSpinner />
                                 </td>
                             </tr>
-                        ))}
+                        ) : (
+                            riders.map((rider) => (
+                                <tr key={rider._id}>
+                                    <td>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                            <div style={{ width: '32px', height: '32px', background: 'var(--primary)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 'bold' }}>
+                                                {rider.name.charAt(0)}
+                                            </div>
+                                            {rider.name}
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div style={{ fontSize: '0.8rem' }}>{rider.email}</div>
+                                        <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>{rider.phone}</div>
+                                    </td>
+                                    <td>⭐ {rider.rating}</td>
+                                    <td>
+                                        <span className={`status-badge status-${rider.status}`}>
+                                            {rider.status.toUpperCase()}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                            <button className="btn" style={{ background: 'transparent', padding: '0.25rem' }}><ShieldAlert size={18} color="var(--danger)" /></button>
+                                            <button onClick={() => handleDelete(rider._id)} className="btn" style={{ background: 'transparent', padding: '0.25rem' }}><Trash2 size={18} color="var(--danger)" /></button>
+                                            <button className="btn" style={{ background: 'transparent', padding: '0.25rem' }}><MoreVertical size={18} /></button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))
+                        )}
                     </tbody>
                 </table>
             </div>

@@ -55,10 +55,18 @@ exports.createBooking = async (req, res) => {
 // Get all bookings (for Admin Panel)
 exports.getAllBookings = async (req, res) => {
     try {
-        const bookings = await Booking.find()
+        const { serviceType } = req.query;
+        let query = {};
+
+        if (serviceType && serviceType !== 'all') {
+            query.serviceType = serviceType;
+        }
+
+        const bookings = await Booking.find(query)
             .populate('rider', 'name phone profileImage')
             .populate('captain', 'name phone vehicles profileImage')
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1 })
+            .limit(50); // Limit to latest 50 for performance
 
         res.status(200).json(bookings);
     } catch (error) {

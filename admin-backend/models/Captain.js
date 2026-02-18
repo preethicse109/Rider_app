@@ -103,5 +103,7 @@ const captainSchema = new mongoose.Schema({
 });
 
 captainSchema.index({ location: '2dsphere' });
+captainSchema.index({ createdAt: -1 });
+captainSchema.index({ status: 1 });
 
 module.exports = mongoose.model('Captain', captainSchema);

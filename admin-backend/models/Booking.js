@@ -69,4 +69,10 @@ const bookingSchema = new mongoose.Schema({
     }
 });
 
+// Add indexes for performance
+bookingSchema.index({ serviceType: 1, createdAt: -1 }); // for filtered lists
+bookingSchema.index({ rider: 1 }); // for fetching by rider
+bookingSchema.index({ captain: 1 }); // for fetching by captain
+bookingSchema.index({ status: 1 }); // for filtering by status
+
 module.exports = mongoose.model('Booking', bookingSchema);

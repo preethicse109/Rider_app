@@ -2,39 +2,40 @@ const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const dns = require('dns');
 
-// Set DNS server to Google Public DNS to bypass local resolver issues
+dotenv.config();
 dns.setServers(['8.8.8.8', '8.8.4.4']);
 
+const Rider = require('./models/Rider');
 const Captain = require('./models/Captain');
+const Ride = require('./models/Ride');
+const Booking = require('./models/Booking');
 
-dotenv.config();
-
-async function checkDatabase() {
+async function checkData() {
     try {
-        // Try connecting with explicit options to force IPv4 and timeout settings
-        console.log('Attempting to connect with specific options...');
-        await mongoose.connect(process.env.MONGODB_URI, {
-            serverSelectionTimeoutMS: 5000
-        });
-        console.log('Using URI:', process.env.MONGODB_URI);
-        console.log('Database Name:', mongoose.connection.db.databaseName);
+        await mongoose.connect(process.env.MONGODB_URI);
+        console.log('Connected to MongoDB');
 
-        const collections = await mongoose.connection.db.listCollections().toArray();
-        console.log('Collections:', collections.map(c => c.name));
+        const riderCount = await Rider.countDocuments();
+        const captainCount = await Captain.countDocuments();
+        const rideCount = await Ride.countDocuments();
+        const bookingCount = await Booking.countDocuments();
 
-        const count = await Captain.countDocuments();
-        console.log('Total Captains in "captains" collection:', count);
+        console.log('Riders:', riderCount);
+        console.log('Captains:', captainCount);
+        console.log('Rides:', rideCount);
+        console.log('Bookings:', bookingCount);
 
-        if (count > 0) {
-            const captains = await Captain.find().limit(5);
-            captains.forEach(c => console.log(`- ${c.name} (${c.email}) status: ${c.status}`));
-        }
+        const latestRides = await Ride.find().limit(5).sort({ createdAt: -1 });
+        console.log('Latest Rides Sample:', JSON.stringify(latestRides, null, 2));
 
+        const captains = await Captain.find({}, 'totalTrips totalEarnings walletBalance status');
+        console.log('Captains Data Sample:', JSON.stringify(captains.slice(0, 5), null, 2));
+
+        process.exit(0);
     } catch (err) {
-        console.error('Error:', err);
-    } finally {
-        await mongoose.disconnect();
+        console.error(err);
+        process.exit(1);
     }
 }
 
-checkDatabase();
+checkData();

@@ -2,7 +2,7 @@ const Rider = require('../models/Rider');
 
 exports.getAllRiders = async (req, res) => {
     try {
-        const riders = await Rider.find().sort({ createdAt: -1 });
+        const riders = await Rider.find().sort({ createdAt: -1 }).limit(50);
         res.json(riders);
     } catch (err) {
         res.status(500).json({ message: err.message });

@@ -214,7 +214,8 @@ exports.getRiderRides = async (req, res) => {
     try {
         const rides = await Ride.find({ rider: req.params.riderId })
             .populate('captain')
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1 })
+            .limit(50);
         res.json(rides);
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -225,7 +226,8 @@ exports.getCaptainRides = async (req, res) => {
     try {
         const rides = await Ride.find({ captain: req.params.captainId })
             .populate('rider')
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1 })
+            .limit(50);
         res.json(rides);
     } catch (err) {
         res.status(500).json({ message: err.message });

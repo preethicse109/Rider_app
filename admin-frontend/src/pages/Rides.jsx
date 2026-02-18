@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Search, MapPin, Calendar, Clock, CreditCard, Trash2 } from 'lucide-react';
+import LoadingSpinner from '../components/LoadingSpinner';
 
 const Rides = () => {
     const [rides, setRides] = useState([]);
@@ -87,7 +88,9 @@ const Rides = () => {
 
             <div className="table-container">
                 {loading ? (
-                    <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>Loading rides...</div>
+                    <div style={{ padding: '4rem' }}>
+                        <LoadingSpinner />
+                    </div>
                 ) : rides.length === 0 ? (
                     <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>No rides found.</div>
                 ) : (

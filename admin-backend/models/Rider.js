@@ -12,4 +12,7 @@ const riderSchema = new mongoose.Schema({
     createdAt: { type: Date, default: Date.now }
 });
 
+riderSchema.index({ createdAt: -1 });
+riderSchema.index({ status: 1 });
+
 module.exports = mongoose.model('Rider', riderSchema);

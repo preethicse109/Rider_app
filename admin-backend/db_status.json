@@ -1,0 +1,87 @@
+{
+  "riderCount": 2,
+  "captainCount": 4,
+  "rideCount": 17,
+  "rides": [
+    {
+      "status": "accepted",
+      "fare": 1081,
+      "id": "6994121de1e0ac118dab37c8",
+      "createdAt": "2026-02-17T07:00:45.574Z",
+      "riderId": "698d8ec2887decdf02171edb",
+      "captainId": "698eacf3b053dfe814713155"
+    },
+    {
+      "status": "accepted",
+      "fare": 1081,
+      "id": "69941309e1e0ac118dab3a0a",
+      "createdAt": "2026-02-17T07:04:41.985Z",
+      "riderId": "698d8ec2887decdf02171edb",
+      "captainId": "698eacf3b053dfe814713155"
+    },
+    {
+      "status": "accepted",
+      "fare": 1081,
+      "id": "69941428e1e0ac118dab3f79",
+      "createdAt": "2026-02-17T07:09:28.343Z",
+      "riderId": "698d8ec2887decdf02171edb",
+      "captainId": "698eacf3b053dfe814713155"
+    },
+    {
+      "status": "on_trip",
+      "fare": 1081,
+      "id": "69941506e1e0ac118dab4103",
+      "createdAt": "2026-02-17T07:13:10.535Z",
+      "riderId": "698d8ec2887decdf02171edb",
+      "captainId": "698eacf3b053dfe814713155"
+    },
+    {
+      "status": "completed",
+      "fare": 1081,
+      "id": "6994174ee1e0ac118dab4894",
+      "createdAt": "2026-02-17T07:22:54.786Z",
+      "riderId": "698d8ec2887decdf02171edb",
+      "captainId": "698eacf3b053dfe814713155"
+    },
+    {
+      "status": "completed",
+      "fare": 1081,
+      "id": "69941968e1e0ac118dab4c3b",
+      "createdAt": "2026-02-17T07:31:52.599Z",
+      "riderId": "698d8ec2887decdf02171edb",
+      "captainId": "698eacf3b053dfe814713155"
+    },
+    {
+      "status": "completed",
+      "fare": 1974,
+      "id": "699425fde1e0ac118dab4fa4",
+      "createdAt": "2026-02-17T08:25:33.962Z",
+      "riderId": "698d8ec2887decdf02171edb",
+      "captainId": "698eacf3b053dfe814713155"
+    },
+    {
+      "status": "completed",
+      "fare": 1974,
+      "id": "6994279fe1e0ac118dab5390",
+      "createdAt": "2026-02-17T08:32:31.756Z",
+      "riderId": "698d8ec2887decdf02171edb",
+      "captainId": "698eacf3b053dfe814713155"
+    },
+    {
+      "status": "completed",
+      "fare": 1081,
+      "id": "6994292ce1e0ac118dab564a",
+      "createdAt": "2026-02-17T08:39:08.228Z",
+      "riderId": "698d8ec2887decdf02171edb",
+      "captainId": "698eacf3b053dfe814713155"
+    },
+    {
+      "status": "completed",
+      "fare": 1081,
+      "id": "69942ae5cb041b20cc90fb90",
+      "createdAt": "2026-02-17T08:46:29.776Z",
+      "riderId": "698d8ec2887decdf02171edb",
+      "captainId": "698eacf3b053dfe814713155"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Search, MoreVertical, CheckCircle2, XCircle, Eye, ShieldCheck, Landmark, FileText, User, Trash2 } from 'lucide-react';
+import LoadingSpinner from '../components/LoadingSpinner';
 
 const Captains = () => {
     const [captains, setCaptains] = useState([]);
@@ -92,43 +93,51 @@ const Captains = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {captains.map((captain) => (
-                                <tr key={captain._id}
-                                    onClick={() => setSelectedCaptain(captain)}
-                                    style={{ cursor: 'pointer', background: selectedCaptain?._id === captain._id ? 'var(--bg-hover)' : 'transparent' }}>
-                                    <td>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                                            <div style={{ width: '32px', height: '32px', background: 'var(--accent)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 'bold', color: 'black' }}>
-                                                {captain.name.charAt(0)}
-                                            </div>
-                                            <div>
-                                                <div>{captain.name}</div>
-                                                <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{captain.phone}</div>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <div>{captain.vehicles?.[0]?.model || 'N/A'}</div>
-                                        <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>{captain.vehicles?.[0]?.plateNumber}</div>
-                                        {captain.vehicles?.length > 1 && (
-                                            <div style={{ fontSize: '0.65rem', color: 'var(--accent)' }}>+{captain.vehicles.length - 1} more</div>
-                                        )}
-                                    </td>
-                                    <td>
-                                        <span className={`status-badge status-${captain.status}`}>
-                                            {captain.status.toUpperCase()}
-                                        </span>
-                                    </td>
-                                    <td>
-                                        <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                            <button onClick={(e) => { e.stopPropagation(); handleUpdateStatus(captain._id, 'active'); }} className="btn" style={{ background: 'transparent', padding: '0.25rem' }} title="Approve"><CheckCircle2 size={18} color="var(--success)" /></button>
-                                            <button onClick={(e) => { e.stopPropagation(); handleUpdateStatus(captain._id, 'rejected'); }} className="btn" style={{ background: 'transparent', padding: '0.25rem' }} title="Reject"><XCircle size={18} color="var(--danger)" /></button>
-                                            <button onClick={(e) => { e.stopPropagation(); setSelectedCaptain(captain); }} className="btn" style={{ background: 'var(--accent)', padding: '0.4rem', borderRadius: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="View Details"><Eye size={18} color="white" /></button>
-                                            <button onClick={(e) => { e.stopPropagation(); handleDelete(captain._id); }} className="btn" style={{ background: 'transparent', padding: '0.25rem' }} title="Delete"><Trash2 size={18} color="var(--danger)" /></button>
-                                        </div>
+                            {loading ? (
+                                <tr>
+                                    <td colSpan="4" style={{ padding: '2rem', textAlign: 'center' }}>
+                                        <LoadingSpinner />
                                     </td>
                                 </tr>
-                            ))}
+                            ) : (
+                                captains.map((captain) => (
+                                    <tr key={captain._id}
+                                        onClick={() => setSelectedCaptain(captain)}
+                                        style={{ cursor: 'pointer', background: selectedCaptain?._id === captain._id ? 'var(--bg-hover)' : 'transparent' }}>
+                                        <td>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                                <div style={{ width: '32px', height: '32px', background: 'var(--accent)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 'bold', color: 'black' }}>
+                                                    {captain.name.charAt(0)}
+                                                </div>
+                                                <div>
+                                                    <div>{captain.name}</div>
+                                                    <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{captain.phone}</div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div>{captain.vehicles?.[0]?.model || 'N/A'}</div>
+                                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>{captain.vehicles?.[0]?.plateNumber}</div>
+                                            {captain.vehicles?.length > 1 && (
+                                                <div style={{ fontSize: '0.65rem', color: 'var(--accent)' }}>+{captain.vehicles.length - 1} more</div>
+                                            )}
+                                        </td>
+                                        <td>
+                                            <span className={`status-badge status-${captain.status}`}>
+                                                {captain.status.toUpperCase()}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                                <button onClick={(e) => { e.stopPropagation(); handleUpdateStatus(captain._id, 'active'); }} className="btn" style={{ background: 'transparent', padding: '0.25rem' }} title="Approve"><CheckCircle2 size={18} color="var(--success)" /></button>
+                                                <button onClick={(e) => { e.stopPropagation(); handleUpdateStatus(captain._id, 'rejected'); }} className="btn" style={{ background: 'transparent', padding: '0.25rem' }} title="Reject"><XCircle size={18} color="var(--danger)" /></button>
+                                                <button onClick={(e) => { e.stopPropagation(); setSelectedCaptain(captain); }} className="btn" style={{ background: 'var(--accent)', padding: '0.4rem', borderRadius: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="View Details"><Eye size={18} color="white" /></button>
+                                                <button onClick={(e) => { e.stopPropagation(); handleDelete(captain._id); }} className="btn" style={{ background: 'transparent', padding: '0.25rem' }} title="Delete"><Trash2 size={18} color="var(--danger)" /></button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
                         </tbody>
                     </table>
                 </div>

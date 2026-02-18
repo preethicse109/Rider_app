@@ -1,9 +1,11 @@
 const Captain = require('../models/Captain');
+const Rider = require('../models/Rider');
+const Ride = require('../models/Ride');
 const bcrypt = require('bcryptjs');
 
 exports.getAllCaptains = async (req, res) => {
     try {
-        const captains = await Captain.find().sort({ createdAt: -1 });
+        const captains = await Captain.find().sort({ createdAt: -1 }).limit(50);
         res.json(captains);
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -369,15 +371,88 @@ exports.rechargeWallet = async (req, res) => {
 // Phase 2: Get Global Dashboard Stats for Admin
 exports.getAdminStats = async (req, res) => {
     try {
-        const totalCaptains = await Captain.countDocuments();
-        const activeCaptains = await Captain.countDocuments({ status: 'active' });
-        const pendingCaptains = await Captain.countDocuments({ status: 'pending' });
+        const last7Days = new Date();
+        last7Days.setDate(last7Days.getDate() - 7);
 
-        // Sum of all wallet balances (Company's future revenue potential or liability check)
-        const captains = await Captain.find({}, 'walletBalance totalEarnings totalTrips');
-        const totalWalletBalance = captains.reduce((sum, c) => sum + (c.walletBalance || 0), 0);
-        const totalCompanyEarnings = captains.reduce((sum, c) => sum + ((c.totalEarnings || 0) * 0.1), 0);
-        const totalPlatformTrips = captains.reduce((sum, c) => sum + (c.totalTrips || 0), 0);
+        const [
+            totalCaptains,
+            activeCaptains,
+            pendingCaptains,
+            totalRiders,
+            rideStats,
+            dailyStats,
+            recentRides,
+            walletAgg
+        ] = await Promise.all([
+            Captain.countDocuments(),
+            Captain.countDocuments({ status: 'active' }),
+            Captain.countDocuments({ status: 'pending' }),
+            Rider.countDocuments(),
+            Ride.aggregate([
+                {
+                    $group: {
+                        _id: null,
+                        totalPlatformTrips: { $sum: 1 },
+                        totalRevenue: { $sum: "$fare" }
+                    }
+                }
+            ]),
+            Ride.aggregate([
+                {
+                    $match: {
+                        createdAt: { $gte: last7Days }
+                    }
+                },
+                {
+                    $group: {
+                        _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } },
+                        rides: { $sum: 1 },
+                        revenue: { $sum: "$fare" }
+                    }
+                },
+                { $sort: { "_id": 1 } }
+            ]),
+            Ride.find()
+                .populate('rider', 'name profileImage')
+                .populate('captain', 'name profileImage')
+                .sort({ createdAt: -1 })
+                .limit(10),
+            Captain.aggregate([
+                {
+                    $group: {
+                        _id: null,
+                        totalWalletBalance: { $sum: "$walletBalance" }
+                    }
+                }
+            ])
+        ]);
+
+        const rideResult = rideStats[0] || { totalPlatformTrips: 0, totalRevenue: 0 };
+        const walletResult = walletAgg[0] || { totalWalletBalance: 0 };
+
+        console.log('--- DASHBOARD STATS DEBUG ---');
+        console.log('Total Captains:', totalCaptains);
+        console.log('Total Riders:', totalRiders);
+        console.log('Total Rides:', rideResult.totalPlatformTrips);
+        console.log('Total Revenue:', rideResult.totalRevenue);
+        console.log('-----------------------------');
+
+        // Process daily stats to ensure all 7 days are present
+        const processedDailyData = [];
+        for (let i = 6; i >= 0; i--) {
+            const d = new Date();
+            d.setDate(d.getDate() - i);
+            const dateStr = d.toISOString().split('T')[0];
+            const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
+
+            const found = dailyStats.find(s => s._id === dateStr);
+            processedDailyData.push({
+                name: dayName,
+                date: dateStr,
+                rides: found ? found.rides : 0,
+                revenue: found ? found.revenue : 0
+            });
+        }
 
         res.json({
             captains: {
@@ -385,13 +460,19 @@ exports.getAdminStats = async (req, res) => {
                 active: activeCaptains,
                 pending: pendingCaptains
             },
+            riders: {
+                total: totalRiders
+            },
             stats: {
-                totalPlatformTrips,
-                totalCompanyEarnings: Number(totalCompanyEarnings.toFixed(2)),
-                totalWalletBalance: Number(totalWalletBalance.toFixed(2))
-            }
+                totalPlatformTrips: rideResult.totalPlatformTrips,
+                totalCompanyEarnings: Number((rideResult.totalRevenue * 0.1).toFixed(2)),
+                totalWalletBalance: Number(walletResult.totalWalletBalance.toFixed(2))
+            },
+            chartData: processedDailyData,
+            recentRides: recentRides
         });
     } catch (err) {
+        console.error('getAdminStats error:', err);
         res.status(500).json({ message: err.message });
     }
 };

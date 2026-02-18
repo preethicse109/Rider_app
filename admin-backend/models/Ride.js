@@ -31,6 +31,10 @@ const rideSchema = new mongoose.Schema({
 });
 
 rideSchema.index({ pickupLocation: '2dsphere' });
-rideSchema.index({ destinationLocation: '2dsphere' }); // Also good for analytics later
+rideSchema.index({ destinationLocation: '2dsphere' });
+rideSchema.index({ createdAt: -1 });
+rideSchema.index({ status: 1 });
+rideSchema.index({ rider: 1 });
+rideSchema.index({ captain: 1 });
 
 module.exports = mongoose.model('Ride', rideSchema);

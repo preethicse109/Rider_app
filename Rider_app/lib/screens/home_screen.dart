@@ -30,8 +30,9 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _HomeScreenState extends State<HomeScreen> {
+  // late TabController _tabController; // Removed
+
   final MapController _mapController = MapController();
   final TextEditingController _pickupController = TextEditingController();
   final TextEditingController _destinationController = TextEditingController();
@@ -57,7 +58,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    // _tabController = TabController(length: 4, vsync: this); // Removed
+
     
     _getCurrentLocation();
 
@@ -118,7 +120,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         _currentLocation = currentLatLng;
         _pickupLatLng = currentLatLng;
         _center = currentLatLng;
-        _isLocationEntered = true;
+        // _isLocationEntered = true; // Removed to prevent searching/pricing popup before destination is set
       });
       try {
         _mapController.move(_center, 14.0);
@@ -733,7 +735,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   void dispose() {
     _debounce?.cancel();
     _captainPollTimer?.cancel();
-    _tabController.dispose();
+    _captainPollTimer?.cancel();
+    // _tabController.dispose(); // Removed
+
     _pickupController.dispose();
     _destinationController.dispose();
     super.dispose();
@@ -745,7 +749,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       backgroundColor: Colors.white,
       body: Stack(
         children: [
-          if (_isLocationEntered)
+          if (_currentLocation != null || _pickupLatLng != null || _isLocationEntered)
              FlutterMap(
               mapController: _mapController,
               options: MapOptions(
@@ -868,15 +872,81 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     ),
                   ),
                   if (_isLocationEntered && !_isLoading && widget.serviceType != 'acting_driver' && widget.serviceType != 'rental')
-                    TabBar(
-                      controller: _tabController,
-                      labelColor: Colors.black,
-                      unselectedLabelColor: Colors.grey.shade400,
-                      indicatorColor: Colors.amber,
-                      indicatorWeight: 4,
-                      dividerColor: Colors.transparent,
-                      labelStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 0.5),
-                      tabs: const [Tab(text: "Normal"), Tab(text: "Shared"), Tab(text: "Temp"), Tab(text: "Rental")],
+                    const SizedBox.shrink(), // TabBar removed
+                    
+                  if (!_isLocationEntered && !_isLoading)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Divider(height: 24, thickness: 0.5),
+                          const Text("SAVED PLACES", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey, letterSpacing: 0.5)),
+                          const SizedBox(height: 10),
+                          
+                          // Saved Place 1
+                          InkWell(
+                            onTap: () {
+                              _destinationController.text = "123, Luxury Apartments, Bangalore";
+                              _searchDestination(_destinationController.text);
+                            },
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade50,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: Colors.grey.shade100),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.history, size: 18, color: Colors.grey.shade600),
+                                  const SizedBox(width: 12),
+                                  const Expanded(
+                                    child: Text(
+                                      "123, Luxury Apartments, Bangalore", 
+                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                                      overflow: TextOverflow.ellipsis
+                                    )
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          
+                          const SizedBox(height: 8),
+
+                          // Saved Place 2
+                          InkWell(
+                            onTap: () {
+                              _destinationController.text = "Global Tech Park, Outer Ring Road";
+                              _searchDestination(_destinationController.text);
+                            },
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade50,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: Colors.grey.shade100),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.history, size: 18, color: Colors.grey.shade600),
+                                  const SizedBox(width: 12),
+                                  const Expanded(
+                                    child: Text(
+                                      "Global Tech Park, Outer Ring Road", 
+                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                                      overflow: TextOverflow.ellipsis
+                                    )
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                 ],
               ),
@@ -929,19 +999,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               ),
             ),
 
-          if (!_isLocationEntered && !_isLoading)
-            Positioned(
-              top: 320, left: 30, right: 30,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text("SAVED PLACES", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1.0)),
-                  const SizedBox(height: 20),
-                  _initialPlaceItem(Icons.home_rounded, "Home", "123, Luxury Apartments, Bangalore"),
-                  _initialPlaceItem(Icons.work_rounded, "Office", "Global Tech Park, Outer Ring Road"),
-                ],
-              ),
-            ),
+
 
           if (_isLocationEntered && !_isLoading)
             DraggableScrollableSheet(
@@ -972,12 +1030,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       Expanded(
                         child: (widget.serviceType == 'acting_driver' || widget.serviceType == 'rental')
                         ? _buildNearbyCaptainsList(scrollController)
-                        : TabBarView(
-                          controller: _tabController,
-                          children: [
-                            _buildRideList(
+                        : _buildRideList(
                               scrollController,
-                              title: "Normal Ride",
+                              title: "Standard Ride",
                               items: [
                                 RideOption(
                                   type: "Bike", 
@@ -999,40 +1054,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                 ),
                               ],
                             ),
-                            _buildRideList(
-                              scrollController,
-                              title: "Shared Ride",
-                              items: [
-                                RideOption(
-                                  type: "Bike Pool", 
-                                  etaOrRating: "1 seat", 
-                                  price: _fareEstimates != null ? "₹${(_fareEstimates!['Bike']['finalFare'] * 0.6).round()}" : "₹25", 
-                                  icon: Icons.motorcycle
-                                ),
-                                RideOption(
-                                  type: "Cab Pool", 
-                                  etaOrRating: "2 seats", 
-                                  price: _fareEstimates != null ? "₹${(_fareEstimates!['Cab Mini']['finalFare'] * 0.7).round()}" : "₹60", 
-                                  icon: Icons.local_taxi
-                                ),
-                              ],
-                            ),
-                            _buildRideList(
-                              scrollController,
-                              title: "Temp Drivers",
-                              items: const [
-                                RideOption(type: "Car Driver", etaOrRating: "4.8 ★", price: "₹300", icon: Icons.person),
-                              ],
-                            ),
-                            _buildRideList(
-                              scrollController,
-                              title: "Rentals",
-                              items: const [
-                                RideOption(type: "Swift Dzire", etaOrRating: "Available", price: "₹1200", icon: Icons.directions_car),
-                              ],
-                            ),
-                          ],
-                        ),
+
                       ),
                       Padding(
                         padding: const EdgeInsets.all(20.0),
