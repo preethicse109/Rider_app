@@ -56,10 +56,17 @@ class CaptainProvider with ChangeNotifier {
     final Map<String, dynamic> cleanCaptain = _stripImages(captain);
     await prefs.setString('captain', json.encode(cleanCaptain));
     await prefs.setString('token', token);
+    await prefs.setBool('has_device_registered', true);
     
     _captain = captain;
     _token = token;
     notifyListeners();
+    notifyListeners();
+  }
+
+  Future<bool> hasDeviceRegistered() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool('has_device_registered') ?? false;
   }
 
   Future<void> updateCaptainData(Map<String, dynamic> data) async {

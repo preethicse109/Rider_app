@@ -19,6 +19,24 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   bool _isLoading = false;
+  bool _hideRegister = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkRegistrationStatus();
+  }
+
+  void _checkRegistrationStatus() async {
+    // Only verify registration status after the widget is built to ensure context availability
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final provider = Provider.of<CaptainProvider>(context, listen: false);
+      final isRegistered = await provider.hasDeviceRegistered();
+      if (mounted && isRegistered) {
+        setState(() => _hideRegister = true);
+      }
+    });
+  }
 
   void _handleLogin() async {
     final phone = _phoneController.text.trim();
@@ -113,17 +131,19 @@ class _LoginScreenState extends State<LoginScreen> {
                   ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                   : const Text('Login', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               ),
-              const SizedBox(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text("Don't have an account? "),
-                  GestureDetector(
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const RoleSelectionScreen())),
-                    child: const Text('Register Now', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
+              if (!_hideRegister) ...[
+                const SizedBox(height: 24),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text("Don't have an account? "),
+                    GestureDetector(
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const RoleSelectionScreen())),
+                      child: const Text('Register Now', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
