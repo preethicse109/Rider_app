@@ -1,5 +1,0 @@
-﻿[dotenv@17.2.4] injecting env (3) from .env -- tip: ΓÜÖ∩╕Å  override existing env vars with { override: true }
-Using URI: mongodb+srv://ride_app:Rideapp@cluster0.qiqjlfl.mongodb.net/captain_ride_app?retryWrites=true&w=majority&appName=Cluster0
-Database Name: captain_ride_app
-Collections: [ 'rides', 'captains', 'riders' ]
-Total Captains in "captains" collection: 0
