@@ -7,7 +7,8 @@
     <application
         android:label="captain_rider_app"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true">
 
         <!-- Add Google Maps API Key here -->
         <meta-data

@@ -34,8 +34,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   bool isRideActive = false;
   String rideStatus = 'idle'; // idle, pickup, started, on_trip
   Map<String, dynamic>? activeRide;
-  int _selectedIndex = 0;
   bool _isFollowingUser = true;
+
+  bool _hasRole(Map<String, dynamic>? captain, List<String> types) {
+    if (captain == null || captain['captainTypes'] == null) return false;
+    final List<String> userTypes = List<String>.from(captain['captainTypes']);
+    return userTypes.any((t) => types.contains(t));
+  }
   
   // Timer for polling new rides
   Timer? _ridePollTimer;
@@ -651,61 +656,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ],
       ),
       drawer: _buildDrawer(context, captain),
-      body: _buildBody(captain),
-      bottomNavigationBar: _buildBottomNav(captain),
+      body: _buildMapStack(captain),
     );
   }
 
-  Widget _buildBody(Map<String, dynamic>? captain) {
-    bool hasRentalRole = _hasRole(captain, ['rental_only']);
-    
-    // If user is on the Rentals tab (index 1), show Rental Management
-    if (_selectedIndex == 1) {
-       return const RentalManagementScreen();
-    }
-    
-    // Default: Show Map (Home)
-    return _buildMapStack(captain);
-  }
-
-  bool _hasRole(Map<String, dynamic>? captain, List<String> types) {
-    if (captain == null || captain['captainTypes'] == null) return false;
-    final List<String> userTypes = List<String>.from(captain['captainTypes']);
-    return userTypes.any((t) => types.contains(t));
-  }
-
-  Widget? _buildBottomNav(Map<String, dynamic>? captain) {
-    // Show navigation if captain has Rental capability (so they can access Rental tab)
-    bool hasRentalRole = _hasRole(captain, ['rental_only']);
-    bool hasDriverRole = _hasRole(captain, ['acting_driver', 'acting_driver_self_vehicle']);
-
-    // If they have rental role (even if pure rental), show tabs so they can access Map + Rentals
-    // "show my vehicle in separate page that has named as rent next to map"
-    if (hasRentalRole) {
-      return Container(    
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))],
-        ),
-        child: BottomNavigationBar(
-          currentIndex: _selectedIndex,
-          onTap: (index) => setState(() => _selectedIndex = index),
-          selectedItemColor: AppColors.primary,   
-          unselectedItemColor: Colors.grey,
-          backgroundColor: Colors.white,
-          elevation: 0,     
-          type: BottomNavigationBarType.fixed,
-          items: [
-            const BottomNavigationBarItem(icon: Icon(Icons.map), label: 'Map'),
-            // If they are also a driver, maybe call it 'Drive'? But 'Map' covers both.
-            // User specifically asked for "Rent" next to "Map".
-            const BottomNavigationBarItem(icon: Icon(Icons.car_rental), label: 'Rent'),
-          ],
-        ),
-      );
-    }
-    return null; // No tabs for pure acting drivers (just Map)
-  }
 
   Widget _buildVerificationWarning(Map<String, dynamic> captain) {
     final String status = captain['status']?.toString().toLowerCase() ?? 'pending';
@@ -1425,6 +1379,20 @@ class RideRequestSheet extends StatelessWidget {
             'New Ride Request!',
             style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
           ),
+          if (ride['rider'] != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.person, size: 16, color: Colors.grey),
+                const SizedBox(width: 4),
+                Text(
+                  '${ride['rider']['name'] ?? 'Rider'} | ${ride['rider']['rating'] ?? '4.8'} ★',
+                  style: const TextStyle(fontSize: 16, color: Colors.grey, fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 24),
           _buildLocationRow(Icons.circle_outlined, AppColors.primary, 'Pickup', pickup['address'] ?? 'Loading...'),
           const Padding(

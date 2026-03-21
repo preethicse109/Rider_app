@@ -6,10 +6,11 @@ exports.getAllRides = async (req, res) => {
     try {
         const { lat, lon, radius, vehicleType, serviceType } = req.query;
 
-        // Base query: requested rides with no captain
+        // Base query: requested rides with no captain, created within last 15 mins
         let baseQuery = {
             status: 'requested',
-            captain: null
+            captain: null,
+            createdAt: { $gt: new Date(Date.now() - 15 * 60 * 1000) }
         };
 
         // Geo-spatial constraint (Must be top-level or used carefully)
